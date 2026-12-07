@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { sound } from '@/Utils/sound';
+import { X } from 'lucide-react';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -57,33 +58,29 @@ export const Modal: React.FC<ModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? 'modal-title' : undefined}
-      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-3 sm:p-5"
     >
-      {/* Backdrop Gelap Tegas Kontras Tinggi */}
       <div
-        className="fixed inset-0 bg-black/60 transition-opacity"
+        className="fixed inset-0 bg-black/45 transition-opacity"
         onClick={() => {
           sound.playClick();
           onClose();
         }}
       />
 
-      {/* Konten Modal - Tanpa Animasi Berputar/Pusing */}
       <div
         ref={modalRef}
-        className={`
-          relative bg-white rounded-3xl shadow-2xl w-full ${maxWidthMap[maxWidth]}
-          border-4 border-gray-200 z-10 flex flex-col max-h-[92vh] overflow-hidden
-        `}
+        className={`relative bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl shadow-xl w-full ${maxWidthMap[maxWidth]} z-10 flex flex-col max-h-[90vh] overflow-hidden`}
       >
-        {/* Header Modal */}
         {(title || showCloseButton) && (
-          <div className="flex items-center justify-between px-6 py-5 border-b-2 border-gray-100 bg-gray-50/70">
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-200 dark:border-slate-800">
             {title ? (
-              <h3 id="modal-title" className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
+              <h3 id="modal-title" className="text-base font-semibold text-gray-900 dark:text-slate-100">
                 {title}
               </h3>
-            ) : <div />}
+            ) : (
+              <div />
+            )}
 
             {showCloseButton && (
               <button
@@ -92,29 +89,21 @@ export const Modal: React.FC<ModalProps> = ({
                   sound.playClick();
                   onClose();
                 }}
-                className="
-                  p-2.5 rounded-2xl bg-gray-200 hover:bg-rose-100 hover:text-rose-700
-                  text-gray-700 transition-colors focus:outline-none focus:ring-4 focus:ring-gray-300
-                  touch-manipulation cursor-pointer
-                "
-                aria-label="Tutup Jendela"
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                aria-label="Tutup"
               >
-                <svg className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <X className="w-5 h-5" />
               </button>
             )}
           </div>
         )}
 
-        {/* Body Modal */}
-        <div className="p-6 overflow-y-auto flex-1 text-gray-800 text-lg">
+        <div className="p-5 overflow-y-auto flex-1 text-gray-700 dark:text-slate-200 text-sm">
           {children}
         </div>
 
-        {/* Footer Modal */}
         {footer && (
-          <div className="px-6 py-4 border-t-2 border-gray-100 bg-gray-50 flex flex-col sm:flex-row items-center justify-end gap-3">
+          <div className="px-5 py-3.5 border-t border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950/60 flex flex-col sm:flex-row items-center justify-end gap-2">
             {footer}
           </div>
         )}

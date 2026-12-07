@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Owner;
 
 use App\Http\Controllers\Controller;
+use App\Models\CashierShift;
 use App\Models\CustomerReceivable;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\Sale;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -24,12 +26,6 @@ class DashboardController extends Controller
             ->where('status', 'COMPLETED')
             ->sum('final_amount');
 
-        $todayCost = Sale::whereDate('created_at', $today)
-            ->where('status', 'COMPLETED')
-            ->sum('total_cost_price');
-
-        $todayProfit = max(0, $todaySales - $todayCost);
-
         $todayCount = Sale::whereDate('created_at', $today)
             ->where('status', 'COMPLETED')
             ->count();
@@ -37,38 +33,84 @@ class DashboardController extends Controller
         $unpaidPayables = Purchase::whereIn('status', ['UNPAID', 'PARTIAL'])->sum('remaining_balance');
         $unpaidReceivables = CustomerReceivable::whereIn('status', ['UNPAID', 'PARTIAL'])->sum('remaining_balance');
 
-        $lowStockProducts = Product::where('is_active', true)
+        $lowStockQuery = Product::where('is_active', true)
             ->whereColumn('current_stock', '<=', 'min_stock_alert')
-            ->where('product_type', '!=', 'BUNDLE')
-            ->take(8)
-            ->get();
+            ->where('product_type', '!=', 'BUNDLE');
 
-        $expiringProducts = Product::where('is_active', true)
+        $lowStockCount = (clone $lowStockQuery)->count();
+
+        $lowStockProducts = (clone $lowStockQuery)
+            ->orderBy('current_stock')
+            ->take(8)
+            ->get()
+            ->map(fn ($p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'sku' => $p->sku,
+                'current_stock' => (float) $p->current_stock,
+                'min_stock_alert' => (int) $p->min_stock_alert,
+                'unit' => $p->unit,
+            ])
+            ->all();
+
+        $expiringSoonCount = Product::where('is_active', true)
             ->whereNotNull('expiry_date')
             ->where('expiry_date', '<=', now()->addDays(30)->toDateString())
-            ->orderBy('expiry_date')
-            ->take(8)
-            ->get();
+            ->count();
 
-        // Tren omzet 7 hari terakhir
-        $weeklySales = Sale::selectRaw('DATE(created_at) as date, SUM(final_amount) as total')
-            ->where('created_at', '>=', now()->subDays(6)->startOfDay())
+        $hangingShiftsCount = CashierShift::where('status', 'open')
+            ->where('start_time', '<', now()->subHours(12))
+            ->count();
+
+        $recentTransactions = Sale::with(['cashier', 'customer', 'payments'])
             ->where('status', 'COMPLETED')
-            ->groupBy('date')
-            ->orderBy('date')
-            ->get();
+            ->latest('id')
+            ->take(8)
+            ->get()
+            ->map(function ($sale) {
+                $distinctMethods = $sale->payments->pluck('payment_method')->unique()->values();
+                if ($distinctMethods->count() > 1) {
+                    $paymentMethod = 'SPLIT';
+                } elseif ($distinctMethods->count() === 1) {
+                    $method = (string) $distinctMethods->first();
+                    $paymentMethod = $method === 'TEMPO' ? 'RECEIVABLE' : $method;
+                } else {
+                    $paymentMethod = 'CASH';
+                }
+
+                return [
+                    'id' => $sale->id,
+                    'invoice_number' => $sale->invoice_number,
+                    'cashier_name' => $sale->cashier ? $sale->cashier->name : 'Kasir',
+                    'customer_name' => $sale->customer ? $sale->customer->name : null,
+                    'total_amount' => (int) $sale->final_amount,
+                    'payment_method' => $paymentMethod,
+                    'created_at' => $sale->created_at->toIso8601String(),
+                ];
+            })
+            ->all();
+
+        // 09.3 Onboarding 3 langkah
+        $onboarding = [
+            'has_products' => Product::count() > 0,
+            'has_cashiers' => User::where('role', 'cashier')->count() > 0,
+            'has_shifts' => CashierShift::count() > 0,
+        ];
 
         return Inertia::render('Owner/Dashboard', [
             'metrics' => [
-                'today_sales' => (int) $todaySales,
-                'today_gross_profit' => (int) $todayProfit,
-                'today_transactions' => $todayCount,
-                'unpaid_payables' => (int) $unpaidPayables,
-                'unpaid_receivables' => (int) $unpaidReceivables,
+                'today_revenue' => (int) $todaySales,
+                'today_transactions_count' => $todayCount,
+                'total_customer_receivables' => (int) $unpaidReceivables,
+                'total_supplier_payables' => (int) $unpaidPayables,
+                'low_stock_count' => $lowStockCount,
+                'expiring_soon_count' => $expiringSoonCount,
+                'hanging_shifts_count' => $hangingShiftsCount,
             ],
+            'recent_transactions' => $recentTransactions,
             'low_stock_products' => $lowStockProducts,
-            'expiring_products' => $expiringProducts,
-            'weekly_sales' => $weeklySales,
+            'onboarding' => $onboarding,
+            'user_name' => $request->user()->name,
         ]);
     }
 }

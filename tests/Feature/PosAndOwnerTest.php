@@ -15,6 +15,9 @@ use App\Models\SalePayment;
 use App\Models\Supplier;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class PosAndOwnerTest extends TestCase
@@ -397,5 +400,144 @@ class PosAndOwnerTest extends TestCase
             'total_payable_amount' => 12500,
             'total_store_profit' => 2500,
         ]);
+    }
+
+    public function test_signed_receipt_formats_dto_without_leaking_cost_price(): void
+    {
+        $sale = Sale::create([
+            'invoice_number' => 'TRX-DTO-001',
+            'cashier_id' => $this->cashier->id,
+            'subtotal' => 36000,
+            'discount' => 0,
+            'grand_total' => 36000,
+            'final_amount' => 36000,
+            'total_cost_price' => 30000,
+            'cash_received' => 50000,
+            'cash_change' => 14000,
+            'status' => 'COMPLETED',
+        ]);
+
+        SaleItem::create([
+            'sale_id' => $sale->id,
+            'product_id' => $this->product->id,
+            'product_name_snapshot' => $this->product->name,
+            'unit_snapshot' => 'pouch',
+            'cost_price_snapshot' => 15000,
+            'selling_price_snapshot' => 18000,
+            'quantity' => 2,
+            'discount' => 0,
+            'subtotal' => 36000,
+        ]);
+
+        SalePayment::create([
+            'sale_id' => $sale->id,
+            'payment_method' => 'CASH',
+            'amount' => 36000,
+        ]);
+
+        // Unsigned request must be forbidden
+        $this->get('/receipt/TRX-DTO-001')->assertForbidden();
+
+        // Signed request renders cleanly without cost_price fields
+        $signedUrl = URL::signedRoute('receipt.show', ['invoice' => 'TRX-DTO-001']);
+        $response = $this->get($signedUrl);
+        $response->assertOk();
+        $response->assertInertia(fn ($page) => $page->component('POS/Receipt')
+            ->where('sale.invoice_number', 'TRX-DTO-001')
+            ->where('sale.items.0.product_name', $this->product->name)
+            ->where('sale.items.0.selling_price', 18000)
+            ->missing('sale.total_cost_price')
+            ->missing('sale.items.0.cost_price_snapshot')
+        );
+    }
+
+    public function test_cash_drop_rejects_non_owner_receiver(): void
+    {
+        CashierShift::create([
+            'cashier_id' => $this->cashier->id,
+            'starting_cash' => 100000,
+            'status' => 'open',
+        ]);
+
+        $response = $this->actingAs($this->cashier)->post('/pos/cash-drops', [
+            'amount' => 50000,
+            'received_by' => $this->cashier->id,
+            'notes' => 'Tidak valid',
+        ]);
+
+        $response->assertSessionHasErrors('received_by');
+    }
+
+    public function test_owner_can_upload_product_image_and_ssrf_is_blocked(): void
+    {
+        Storage::fake('public');
+
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+        $file = UploadedFile::fake()->createWithContent('product.png', $pngBytes);
+
+        $response = $this->actingAs($this->owner)->post('/owner/products', [
+            'name' => 'Gula Pasir 1Kg',
+            'category_id' => $this->product->category_id,
+            'unit' => 'Kg',
+            'selling_price' => 17500,
+            'cost_price' => 15000,
+            'current_stock' => 20,
+            'image' => $file,
+        ]);
+
+        $response->assertRedirect(route('owner.products.index'));
+
+        $created = Product::where('name', 'Gula Pasir 1Kg')->firstOrFail();
+        $this->assertNotNull($created->image_url);
+        $this->assertStringStartsWith('/storage/products/', $created->image_url);
+
+        $storedRelative = ltrim(str_replace('/storage/', '', $created->image_url), '/');
+        Storage::disk('public')->assertExists($storedRelative);
+
+        // SSRF check: private/local image_source_url must be rejected
+        $ssrfRes = $this->actingAs($this->owner)->post('/owner/products', [
+            'name' => 'Produk SSRF Test',
+            'category_id' => $this->product->category_id,
+            'unit' => 'Pcs',
+            'selling_price' => 5000,
+            'image_source_url' => 'http://127.0.0.1/secret.png',
+        ]);
+        $ssrfRes->assertSessionHasErrors('image_source_url');
+    }
+
+    public function test_csv_export_neutralizes_formula_injection_and_security_headers_present(): void
+    {
+        $dangerousCustomer = Customer::create([
+            'name' => '=CMD|"/C calc"!A0',
+            'is_active' => true,
+        ]);
+
+        $sale = Sale::create([
+            'invoice_number' => 'TRX-CSV-001',
+            'cashier_id' => $this->cashier->id,
+            'customer_id' => $dangerousCustomer->id,
+            'subtotal' => 18000,
+            'discount' => 0,
+            'grand_total' => 18000,
+            'final_amount' => 18000,
+            'total_cost_price' => 15000,
+            'status' => 'COMPLETED',
+        ]);
+
+        SalePayment::create([
+            'sale_id' => $sale->id,
+            'payment_method' => 'CASH',
+            'amount' => 18000,
+        ]);
+
+        $response = $this->actingAs($this->owner)->get('/owner/reports/export-sales');
+        $response->assertOk();
+        $csvContent = $response->streamedContent();
+        $this->assertStringContainsString("'=CMD", $csvContent);
+
+        $webRes = $this->get('/owner/dashboard');
+        $webRes->assertOk();
+        $webRes->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        $webRes->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 }

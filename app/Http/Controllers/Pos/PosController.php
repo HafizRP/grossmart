@@ -3,22 +3,21 @@
 namespace App\Http\Controllers\Pos;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Pos\CheckoutRequest;
 use App\Models\AppSetting;
 use App\Models\AuditLog;
 use App\Models\CashierShift;
 use App\Models\Category;
 use App\Models\Customer;
-use App\Models\CustomerPointMutation;
 use App\Models\CustomerReceivable;
+use App\Models\HeldCart;
 use App\Models\Product;
 use App\Models\Sale;
-use App\Models\SaleItem;
-use App\Models\SalePayment;
-use App\Models\Sequence;
-use App\Models\StockMutation;
 use App\Models\User;
+use App\Services\SaleService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\URL;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -40,6 +39,33 @@ class PosController extends Controller
             ->orderBy('name')
             ->get();
 
+        // Harga grosir & stok efektif (termasuk BUNDLE) untuk tampilan; server tetap validasi saat checkout.
+        $products->each(function ($p) {
+            $tier = $p->priceTiers->first();
+            $p->setAttribute('wholesale_price', $tier?->unit_price);
+            $p->setAttribute('wholesale_min_qty', $tier?->min_quantity);
+            $p->setAttribute('category_name', $p->category?->name);
+
+            if ($p->product_type === 'BUNDLE') {
+                $components = $p->bundleComponents;
+                if ($components->isEmpty()) {
+                    $effective = 0.0;
+                } else {
+                    $possible = $components->map(function ($bc) {
+                        $compStock = (float) ($bc->itemProduct?->current_stock ?? 0);
+                        $need = max(0.01, (float) $bc->quantity);
+
+                        return floor($compStock / $need);
+                    });
+                    $effective = (float) max(0, $possible->min() ?? 0);
+                }
+                $p->setAttribute('effective_stock', $effective);
+                $p->setAttribute('current_stock', $effective);
+            } else {
+                $p->setAttribute('effective_stock', (float) $p->current_stock);
+            }
+        });
+
         // Keamanan Server-Side: Sembunyikan HPP dari kasir
         if (! $user->isOwner()) {
             $products->makeHidden(['cost_price']);
@@ -55,285 +81,108 @@ class PosController extends Controller
         }
 
         $categories = Category::where('is_active', true)->orderBy('name')->get();
-        $customers = Customer::where('is_active', true)->orderBy('name')->get();
+        $customers = Customer::where('is_active', true)->orderBy('name')->get()->map(fn ($c) => [
+            'id' => $c->id,
+            'name' => $c->name,
+            'phone' => $c->phone,
+            'points' => $c->loyalty_points,
+            'max_receivable_limit' => (int) $c->credit_limit,
+            'current_receivable' => (int) CustomerReceivable::where('customer_id', $c->id)
+                ->whereIn('status', ['UNPAID', 'PARTIAL'])->sum('remaining_balance'),
+        ]);
         $settings = AppSetting::pluck('value', 'key')->all();
+
+        $heldCarts = HeldCart::with('customer')
+            ->where('shift_id', $shift->id)
+            ->latest('id')
+            ->get()
+            ->map(fn ($hc) => [
+                'id' => $hc->id,
+                'customer_id' => $hc->customer_id,
+                'customer_name' => $hc->customer?->name,
+                'notes' => $hc->notes,
+                'cart_data' => $hc->cart_data,
+                'created_at' => $hc->created_at?->toIso8601String(),
+            ]);
 
         return Inertia::render('POS/Index', [
             'shift' => [
                 'id' => $shift->id,
-                'start_time' => $shift->start_time,
+                'start_time' => $shift->start_time->toIso8601String(),
                 'starting_cash' => $shift->starting_cash,
                 'cashier_name' => $user->name,
+                'hours_open' => (int) $shift->start_time->diffInHours(now()),
             ],
             'products' => $products,
             'categories' => $categories,
             'customers' => $customers,
+            'held_carts' => $heldCarts,
             'settings' => $settings,
+            'store' => [
+                'name' => $settings['store_name'] ?? 'Grossmart',
+                'address' => $settings['store_address'] ?? '',
+                'phone' => $settings['store_phone'] ?? '',
+                'receipt_footer' => $settings['receipt_footer'] ?? '',
+            ],
             'owners' => User::where('role', 'owner')->where('is_active', true)->get(['id', 'name']),
         ]);
     }
 
     /**
-     * Checkout Penjualan Kasir (Atomic Concurrency Locking)
+     * Checkout Penjualan Kasir
      */
-    public function checkout(Request $request)
+    public function checkout(CheckoutRequest $request, SaleService $sales)
+    {
+        $sale = $sales->checkout($request->user(), $request->validated());
+        $sale->makeHidden(['total_cost_price']);
+        $sale->items->each->makeHidden(['cost_price_snapshot']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Transaksi berhasil!',
+            'invoice_number' => $sale->invoice_number,
+            'receipt_url' => URL::signedRoute('receipt.show', ['invoice' => $sale->invoice_number]),
+            'sale' => $sale,
+        ]);
+    }
+
+    /**
+     * Verifikasi kata sandi saat layar POS terkunci otomatis (03.4)
+     */
+    public function verifyUnlock(Request $request)
     {
         $request->validate([
-            'items' => 'required|array|min:1',
-            'items.*.product_id' => 'required|exists:products,id',
-            'items.*.quantity' => 'required|numeric|min:0.01',
-            'items.*.unit_name' => 'nullable|string',
-            'items.*.selling_price' => 'required|integer|min:0',
-            'customer_id' => 'nullable|exists:customers,id',
-            'discount' => 'nullable|integer|min:0',
-            'points_redeemed' => 'nullable|integer|min:0',
-            'rounding_amount' => 'nullable|integer',
-            'payments' => 'required|array|min:1',
-            'payments.*.payment_method' => 'required|in:CASH,TRANSFER,TEMPO',
-            'payments.*.amount' => 'required|integer|min:0',
-            'payments.*.payment_reference' => 'nullable|string',
-            'cash_received' => 'nullable|integer|min:0',
-            'tempo_due_date' => 'nullable|date',
+            'password' => 'required|string',
         ]);
 
-        $user = $request->user();
-
-        return DB::transaction(function () use ($request, $user) {
-            $shift = CashierShift::where('cashier_id', $user->id)
-                ->where('status', 'open')
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $customer = $request->customer_id ? Customer::lockForUpdate()->find($request->customer_id) : null;
-
-            $invoiceNumber = Sequence::nextNumber('TRX');
-            $subtotal = 0;
-            $totalCostPrice = 0;
-            $preparedItems = [];
-
-            foreach ($request->items as $itemData) {
-                // Kunci baris produk serentak anti-minus
-                $product = Product::where('id', $itemData['product_id'])->lockForUpdate()->firstOrFail();
-                $qty = (float) $itemData['quantity'];
-                $unitPrice = (int) $itemData['selling_price'];
-                $itemSubtotal = (int) ($unitPrice * $qty);
-
-                // Periksa kecukupan stok
-                if ($product->product_type === 'BUNDLE') {
-                    // Cek dan kurangi komponen bundle
-                    $bundleItems = $product->bundleComponents()->with('itemProduct')->get();
-                    foreach ($bundleItems as $bItem) {
-                        $comp = Product::where('id', $bItem->item_product_id)->lockForUpdate()->firstOrFail();
-                        $neededQty = $qty * (float) $bItem->quantity;
-
-                        if ($comp->current_stock < $neededQty) {
-                            throw new \Exception("Stok komponen bundle ({$comp->name}) tidak mencukupi. Sisa: {$comp->current_stock}");
-                        }
-
-                        $before = $comp->current_stock;
-                        $comp->decrement('current_stock', $neededQty);
-                        $after = $comp->current_stock;
-
-                        StockMutation::create([
-                            'product_id' => $comp->id,
-                            'type' => 'SALE',
-                            'quantity_change' => -$neededQty,
-                            'stock_before' => $before,
-                            'stock_after' => $after,
-                            'reference_number' => $invoiceNumber,
-                            'note' => "Penjualan paket hemat ({$product->name})",
-                            'created_by' => $user->id,
-                            'created_at' => now(),
-                        ]);
-
-                        $totalCostPrice += (int) ($comp->cost_price * $neededQty);
-                    }
-                } else {
-                    if ($product->current_stock < $qty) {
-                        throw new \Exception("Stok tidak mencukupi untuk: {$product->name}. Sisa stok di rak: {$product->current_stock}");
-                    }
-
-                    $stockBefore = $product->current_stock;
-                    $product->decrement('current_stock', $qty);
-                    $stockAfter = $product->current_stock;
-
-                    StockMutation::create([
-                        'product_id' => $product->id,
-                        'type' => 'SALE',
-                        'quantity_change' => -$qty,
-                        'stock_before' => $stockBefore,
-                        'stock_after' => $stockAfter,
-                        'reference_number' => $invoiceNumber,
-                        'created_by' => $user->id,
-                        'created_at' => now(),
-                    ]);
-
-                    $totalCostPrice += (int) ($product->cost_price * $qty);
-                }
-
-                $subtotal += $itemSubtotal;
-                $preparedItems[] = [
-                    'product_id' => $product->id,
-                    'product_name_snapshot' => $product->name,
-                    'unit_snapshot' => $itemData['unit_name'] ?? $product->unit,
-                    'cost_price_snapshot' => $product->cost_price,
-                    'selling_price_snapshot' => $unitPrice,
-                    'quantity' => $qty,
-                    'discount' => $itemData['discount'] ?? 0,
-                    'subtotal' => $itemSubtotal,
-                ];
-            }
-
-            // Hitung kalkulasi diskon, poin, pembulatan
-            $discount = (int) ($request->discount ?? 0);
-            $pointsRedeemed = (int) ($request->points_redeemed ?? 0);
-            $pointsDiscountAmount = $pointsRedeemed * (int) AppSetting::get('points_redeem_value', '100');
-
-            if ($pointsRedeemed > 0 && $customer) {
-                if ($customer->loyalty_points < $pointsRedeemed) {
-                    throw new \Exception('Poin pelanggan tidak mencukupi untuk ditukarkan.');
-                }
-            }
-
-            $roundingAmount = (int) ($request->rounding_amount ?? 0);
-            $grandTotal = max(0, $subtotal - $discount - $pointsDiscountAmount);
-            $finalAmount = (int) ($grandTotal + $roundingAmount);
-
-            // Hitung poin yang didapat dari transaksi ini
-            $pointsEarnPer = (int) AppSetting::get('points_earn_per_amount', '10000');
-            $pointsEarned = ($customer && $pointsEarnPer > 0) ? (int) floor($finalAmount / $pointsEarnPer) : 0;
-
-            // Hitung pembayaran kas & kembalian
-            $totalPaid = 0;
-            $cashPortion = 0;
-            $transferPortion = 0;
-            $tempoPortion = 0;
-
-            foreach ($request->payments as $pm) {
-                $pAmount = (int) $pm['amount'];
-                $totalPaid += $pAmount;
-                if ($pm['payment_method'] === 'CASH') {
-                    $cashPortion += $pAmount;
-                } elseif ($pm['payment_method'] === 'TRANSFER') {
-                    $transferPortion += $pAmount;
-                } elseif ($pm['payment_method'] === 'TEMPO') {
-                    $tempoPortion += $pAmount;
-                }
-            }
-
-            $cashReceived = (int) ($request->cash_received ?? $cashPortion);
-            $cashChange = max(0, $cashReceived - $cashPortion);
-
-            // Simpan data penjualan
-            $sale = Sale::create([
-                'invoice_number' => $invoiceNumber,
-                'cashier_id' => $user->id,
-                'customer_id' => $customer ? $customer->id : null,
-                'shift_id' => $shift->id,
-                'subtotal' => $subtotal,
-                'discount' => $discount,
-                'points_discount_amount' => $pointsDiscountAmount,
-                'points_redeemed' => $pointsRedeemed,
-                'points_earned' => $pointsEarned,
-                'rounding_amount' => $roundingAmount,
-                'grand_total' => $grandTotal,
-                'final_amount' => $finalAmount,
-                'total_cost_price' => $totalCostPrice,
-                'cash_received' => $cashReceived,
-                'cash_change' => $cashChange,
-                'status' => 'COMPLETED',
-            ]);
-
-            // Simpan item belanja
-            foreach ($preparedItems as $pi) {
-                $pi['sale_id'] = $sale->id;
-                SaleItem::create($pi);
-            }
-
-            // Simpan baris metode pembayaran
-            foreach ($request->payments as $pm) {
-                SalePayment::create([
-                    'sale_id' => $sale->id,
-                    'payment_method' => $pm['payment_method'],
-                    'amount' => $pm['amount'],
-                    'payment_reference' => $pm['payment_reference'] ?? null,
-                ]);
-            }
-
-            // Jika ada tempo, catat piutang pelanggan
-            if ($tempoPortion > 0) {
-                if (! $customer) {
-                    throw new \Exception('Pembayaran tempo (bon) wajib memilih data pelanggan.');
-                }
-
-                CustomerReceivable::create([
-                    'sale_id' => $sale->id,
-                    'customer_id' => $customer->id,
-                    'total_amount' => $finalAmount,
-                    'down_payment' => $cashPortion + $transferPortion,
-                    'remaining_balance' => $tempoPortion,
-                    'status' => 'UNPAID',
-                    'due_date' => $request->tempo_due_date ?? now()->addDays(14)->toDateString(),
-                ]);
-            }
-
-            // Mutasi poin loyalitas
-            if ($customer) {
-                if ($pointsRedeemed > 0) {
-                    $customer->decrement('loyalty_points', $pointsRedeemed);
-                    CustomerPointMutation::create([
-                        'customer_id' => $customer->id,
-                        'sale_id' => $sale->id,
-                        'type' => 'REDEEM',
-                        'points_change' => -$pointsRedeemed,
-                        'points_balance_after' => $customer->loyalty_points,
-                        'notes' => "Tukar poin pada transaksi {$invoiceNumber}",
-                        'created_at' => now(),
-                    ]);
-                }
-
-                if ($pointsEarned > 0) {
-                    $customer->increment('loyalty_points', $pointsEarned);
-                    CustomerPointMutation::create([
-                        'customer_id' => $customer->id,
-                        'sale_id' => $sale->id,
-                        'type' => 'EARN',
-                        'points_change' => $pointsEarned,
-                        'points_balance_after' => $customer->loyalty_points,
-                        'notes' => "Bonus poin belanja {$invoiceNumber}",
-                        'created_at' => now(),
-                    ]);
-                }
-            }
-
-            // Perbarui akumulasi uang laci pada shift kasir (cegah double count DP)
-            if ($tempoPortion > 0) {
-                if ($cashPortion > 0) {
-                    $shift->increment('total_down_payment_cash', $cashPortion);
-                }
-            } else {
-                if ($cashPortion > 0) {
-                    $shift->increment('total_cash_sales', $cashPortion);
-                }
-            }
-            if ($transferPortion > 0) {
-                $shift->increment('total_transfer_sales', $transferPortion);
-            }
-
-            AuditLog::log('SALE', 'Sale', $sale->id, null, [
-                'invoice' => $invoiceNumber,
-                'final_amount' => $finalAmount,
-                'items_count' => count($preparedItems),
-                'cashier' => $user->name,
-            ]);
-
+        if (! Hash::check($request->password, $request->user()->password)) {
             return response()->json([
-                'success' => true,
-                'message' => 'Transaksi berhasil!',
-                'invoice_number' => $invoiceNumber,
-                'sale' => $sale->load(['items', 'payments', 'customer']),
-            ]);
-        });
+                'unlocked' => false,
+                'message' => 'Kata sandi salah.',
+            ], 422);
+        }
+
+        return response()->json([
+            'unlocked' => true,
+        ]);
+    }
+
+    /**
+     * Catat log cetak ulang struk (03.7)
+     */
+    public function logReprint(Request $request, string $invoice)
+    {
+        $sale = Sale::where('invoice_number', $invoice)->firstOrFail();
+
+        AuditLog::log('RECEIPT_REPRINT', 'Sale', $sale->id, null, [
+            'invoice_number' => $sale->invoice_number,
+            'user' => $request->user()->name,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'receipt_url' => URL::signedRoute('receipt.show', ['invoice' => $sale->invoice_number]),
+        ]);
     }
 
     /**
@@ -341,14 +190,64 @@ class PosController extends Controller
      */
     public function receipt($invoice)
     {
-        $sale = Sale::with(['items', 'payments', 'customer', 'cashier'])
+        $sale = Sale::with(['items', 'payments', 'customer', 'cashier', 'voucher'])
             ->where('invoice_number', $invoice)
             ->firstOrFail();
+
+        $distinctMethods = $sale->payments->pluck('payment_method')->unique()->values();
+        if ($distinctMethods->count() > 1) {
+            $paymentMethod = 'SPLIT';
+        } elseif ($distinctMethods->count() === 1) {
+            $method = (string) $distinctMethods->first();
+            $paymentMethod = $method === 'TEMPO' ? 'RECEIVABLE' : $method;
+        } else {
+            $paymentMethod = 'CASH';
+        }
 
         $settings = AppSetting::pluck('value', 'key')->all();
 
         return Inertia::render('POS/Receipt', [
-            'sale' => $sale,
+            'sale' => [
+                'id' => $sale->id,
+                'invoice_number' => $sale->invoice_number,
+                'transaction_date' => $sale->created_at->toIso8601String(),
+                'created_at' => $sale->created_at->toIso8601String(),
+                'subtotal' => (int) $sale->subtotal,
+                'discount_amount' => (int) $sale->discount,
+                'voucher_discount' => (int) $sale->voucher_discount,
+                'voucher_code' => $sale->voucher?->code,
+                'tax_amount' => (int) $sale->tax_amount,
+                'tax_rate' => (float) $sale->tax_rate,
+                'points_redeemed_discount' => (int) $sale->points_discount_amount,
+                'rounding_amount' => (int) $sale->rounding_amount,
+                'final_amount' => (int) $sale->final_amount,
+                'payment_status' => $sale->status === 'VOID' ? 'VOID' : 'PAID',
+                'payment_method' => $paymentMethod,
+                'cash_received' => $sale->cash_received !== null ? (int) $sale->cash_received : null,
+                'change_amount' => $sale->cash_change !== null ? (int) $sale->cash_change : null,
+                'notes' => $sale->void_reason,
+                'cashier' => $sale->cashier ? ['name' => $sale->cashier->name] : null,
+                'customer' => $sale->customer ? [
+                    'name' => $sale->customer->name,
+                    'phone' => $sale->customer->phone,
+                    'current_points' => (int) $sale->customer->loyalty_points,
+                ] : null,
+                'items' => $sale->items->map(fn ($item) => [
+                    'id' => $item->id,
+                    'product_name' => $item->product_name_snapshot,
+                    'unit_name' => $item->unit_snapshot,
+                    'quantity' => (float) $item->quantity,
+                    'selling_price' => (int) $item->selling_price_snapshot,
+                    'discount_amount' => (int) $item->discount,
+                    'subtotal' => (int) $item->subtotal,
+                ])->all(),
+                'payments' => $sale->payments->map(fn ($p) => [
+                    'id' => $p->id,
+                    'payment_method' => $p->payment_method,
+                    'amount' => (int) $p->amount,
+                    'payment_reference' => $p->payment_reference,
+                ])->all(),
+            ],
             'settings' => $settings,
         ]);
     }

@@ -16,12 +16,22 @@ class User extends Authenticatable
      *
      * @var list<string>
      */
+    public const AVAILABLE_PERMISSIONS = [
+        'sale.void' => 'Batalkan / Void Nota',
+        'sale.return' => 'Proses Retur Penjualan',
+        'stock.opname' => 'Stok Opname & Barang Rusak',
+        'product.edit' => 'Kelola Produk & Harga',
+        'report.view' => 'Lihat Laporan Keuangan',
+        'setting.edit' => 'Ubah Pengaturan Toko',
+    ];
+
     protected $fillable = [
         'username',
         'name',
         'email',
         'password',
         'role',
+        'permissions',
         'is_active',
     ];
 
@@ -46,7 +56,29 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'permissions' => 'array',
         ];
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        if ($this->isOwner()) {
+            return true;
+        }
+
+        return in_array($permission, $this->permissions ?? [], true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function effectivePermissions(): array
+    {
+        if ($this->isOwner()) {
+            return array_keys(self::AVAILABLE_PERMISSIONS);
+        }
+
+        return array_values(array_map('strval', $this->permissions ?? []));
     }
 
     public function isOwner(): bool

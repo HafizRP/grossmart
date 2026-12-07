@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { OwnerLayout } from '@/Layouts/OwnerLayout';
 import { Button } from '@/Components/UI/Button';
+import { Card, PageHeader } from '@/Components/UI/Card';
 import { sound } from '@/Utils/sound';
 import { useToast } from '@/Components/UI/Toast';
 import { promptPWAInstall } from '@/registerServiceWorker';
+import { Volume2, Bell, AlertCircle, CheckCircle2, Smartphone, Store } from 'lucide-react';
 
 export interface StoreSettings {
   store_name: string;
@@ -41,9 +43,7 @@ export const SettingsIndex: React.FC<SettingsIndexProps> = ({
   const [cashRounding, setCashRounding] = useState<boolean>(settings.cash_rounding);
   const [idleTimeout, setIdleTimeout] = useState<number>(settings.idle_timeout_minutes);
 
-  // Audio Settings (Langsung tersimpan di SoundManager & LocalStorage)
   const [volume, setVolumeState] = useState<number>(sound.volume);
-
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -63,60 +63,57 @@ export const SettingsIndex: React.FC<SettingsIndexProps> = ({
     sound.playClick();
     setIsSaving(true);
 
-    router.post('/owner/settings', {
-      store_name: storeName,
-      store_address: storeAddress,
-      store_phone: storePhone,
-      receipt_footer: receiptFooter,
-      cash_rounding: cashRounding,
-      idle_timeout_minutes: idleTimeout,
-    }, {
-      onSuccess: () => {
-        setIsSaving(false);
-        sound.playChime();
-        toast.success('Pengaturan toko berhasil disimpan');
+    router.post(
+      '/owner/settings',
+      {
+        store_name: storeName,
+        store_address: storeAddress,
+        store_phone: storePhone,
+        receipt_footer: receiptFooter,
+        cash_rounding: cashRounding,
+        idle_timeout_minutes: idleTimeout,
       },
-      onError: (errors) => {
-        setIsSaving(false);
-        sound.playError();
-        const errFirst = Object.values(errors)[0];
-        toast.error(typeof errFirst === 'string' ? errFirst : 'Gagal menyimpan pengaturan');
-      },
-    });
+      {
+        onSuccess: () => {
+          setIsSaving(false);
+          sound.playChime();
+          toast.success('Pengaturan toko berhasil disimpan');
+        },
+        onError: (errors) => {
+          setIsSaving(false);
+          sound.playError();
+          const errFirst = Object.values(errors)[0];
+          toast.error(typeof errFirst === 'string' ? errFirst : 'Gagal menyimpan pengaturan');
+        },
+      }
+    );
   };
 
   return (
-    <OwnerLayout title="Pengaturan Toko - Grossmart" userName={user_name}>
+    <OwnerLayout title="Pengaturan Toko" userName={user_name}>
       <Head title="Pengaturan Toko - Grossmart" />
 
-      <div className="max-w-4xl space-y-6">
-        {/* Header Banner */}
-        <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-xl">
-          <div className="flex items-center gap-3">
-            <span className="text-3xl">⚙️</span>
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                Pengaturan Aplikasi Toko & Audio
-              </h2>
-              <p className="text-sm font-bold text-slate-400 mt-1">
-                Atur identitas warung pada struk belanja, volume audio bip kasir, dan instalasi PWA.
-              </p>
-            </div>
+      <div className="max-w-4xl space-y-4">
+        <PageHeader
+          title="Pengaturan Aplikasi & Toko"
+          description="Atur identitas toko pada struk belanja, suara kasir, dan pemasangan aplikasi di perangkat."
+        />
+
+        {/* Audio Kasir */}
+        <Card className="space-y-4">
+          <div className="flex items-center gap-2">
+            <Volume2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+              Suara Tombol &amp; Scan Kasir
+            </h2>
           </div>
-        </div>
 
-        {/* 1. Pengaturan Suara & Audio Feedback */}
-        <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-xl space-y-5">
-          <h3 className="text-xl font-black text-white flex items-center gap-2.5">
-            <span className="text-2xl">🔊</span>
-            <span>Umpan Balik Suara (Audio Feedback Ramah Lansia)</span>
-          </h3>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
             <div>
-              <label htmlFor="volume-range-input" className="block text-xs font-black uppercase tracking-wider text-slate-400 mb-2">
-                Tingkat Kekerasan Suara: {Math.round(volume * 100)}%
-              </label>
+              <div className="flex justify-between text-xs text-gray-500 dark:text-slate-400 mb-1.5 font-medium">
+                <span>Volume Suara</span>
+                <span className="text-gray-900 dark:text-slate-100 tabular-nums">{Math.round(volume * 100)}%</span>
+              </div>
               <input
                 id="volume-range-input"
                 type="range"
@@ -125,177 +122,162 @@ export const SettingsIndex: React.FC<SettingsIndexProps> = ({
                 step="0.05"
                 value={volume}
                 onChange={handleVolumeChange}
-                className="w-full h-3 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-500"
+                className="w-full h-2 bg-gray-200 dark:bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-600"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleTestSound('beep')}
-                className="min-h-[46px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-black text-sm border border-slate-700 cursor-pointer transition-all active:scale-95"
-              >
-                🔊 Tes Bip Barcode
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTestSound('error')}
-                className="min-h-[46px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-rose-950 text-rose-300 font-black text-sm border border-slate-700 hover:border-rose-800 cursor-pointer transition-all active:scale-95"
-              >
-                ⚠️ Tes Buzz Salah
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTestSound('chime')}
-                className="min-h-[46px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-emerald-950 text-emerald-300 font-black text-sm border border-slate-700 hover:border-emerald-800 cursor-pointer transition-all active:scale-95"
-              >
-                🔔 Tes Chime Lunas
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" onClick={() => handleTestSound('beep')}>
+                <Bell className="w-3.5 h-3.5 text-gray-500" />
+                <span>Tes Scan</span>
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => handleTestSound('error')}>
+                <AlertCircle className="w-3.5 h-3.5 text-rose-500" />
+                <span>Tes Peringatan</span>
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => handleTestSound('chime')}>
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Tes Selesai</span>
+              </Button>
             </div>
           </div>
-        </div>
+        </Card>
 
-        {/* 2. PWA & Pemasangan Aplikasi di HP */}
-        <div className="bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h3 className="text-xl font-black text-white flex items-center gap-2.5">
-              <span className="text-2xl">📱</span>
-              <span>Pemasangan Aplikasi di HP / Tablet (PWA)</span>
-            </h3>
-            <p className="text-xs sm:text-sm font-bold text-slate-400 mt-1">
-              Pasang Grossmart langsung di layar utama agar berjalan layar penuh tanpa address bar browser.
+        {/* Pemasangan Aplikasi */}
+        <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                Pasang di Layar Utama Perangkat
+              </h2>
+            </div>
+            <p className="text-xs text-gray-500 dark:text-slate-400">
+              Jalankan Grossmart sebagai aplikasi layar penuh di tablet atau HP kasir.
             </p>
           </div>
 
-          <Button
-            variant="secondary"
-            size="lg"
-            soundFeedback="click"
-            onClick={promptPWAInstall}
-            className="text-sm font-black px-6 min-h-[50px] bg-slate-800 hover:bg-slate-700 text-white border-slate-700"
-          >
-            Pasang Aplikasi Sekarang
+          <Button variant="secondary" size="sm" onClick={promptPWAInstall}>
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>Pasang Aplikasi</span>
           </Button>
-        </div>
+        </Card>
 
-        {/* 3. Formulir Identitas Toko (Khusus Pemilik) */}
+        {/* Identitas Toko */}
         {is_owner && (
-          <form onSubmit={handleSaveSettings} className="bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-800 shadow-xl space-y-5">
-            <h3 className="text-xl font-black text-white flex items-center gap-2.5">
-              <span className="text-2xl">🧾</span>
-              <span>Identitas Warung pada Struk Belanja & Kasir</span>
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="sm:col-span-2 space-y-1.5">
-                <label htmlFor="store-name-input" className="block text-xs font-black uppercase tracking-wider text-slate-300">
-                  Nama Warung / Toko:
-                </label>
-                <input
-                  id="store-name-input"
-                  type="text"
-                  value={storeName}
-                  onChange={(e) => setStoreName(e.target.value)}
-                  placeholder="Contoh: TOKO KELONTONG BERKAH"
-                  required
-                  className="w-full min-h-[50px] px-3.5 text-base font-bold bg-slate-950 text-white border-2 border-slate-700 rounded-xl focus:border-emerald-500 focus:outline-none"
-                />
+          <Card>
+            <form onSubmit={handleSaveSettings} className="space-y-4">
+              <div className="flex items-center gap-2">
+                <Store className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                  Identitas Toko &amp; Nota Kasir
+                </h2>
               </div>
 
-              <div className="sm:col-span-2 space-y-1.5">
-                <label htmlFor="store-address-input" className="block text-xs font-black uppercase tracking-wider text-slate-300">
-                  Alamat Lengkap Toko:
-                </label>
-                <input
-                  id="store-address-input"
-                  type="text"
-                  value={storeAddress}
-                  onChange={(e) => setStoreAddress(e.target.value)}
-                  placeholder="Contoh: Jl. Diponegoro No. 45, Pasar Anyar"
-                  required
-                  className="w-full min-h-[50px] px-3.5 text-base font-bold bg-slate-950 text-white border-2 border-slate-700 rounded-xl focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="store-phone-input" className="block text-xs font-black uppercase tracking-wider text-slate-300">
-                  Nomor HP / WhatsApp Toko:
-                </label>
-                <input
-                  id="store-phone-input"
-                  type="text"
-                  value={storePhone}
-                  onChange={(e) => setStorePhone(e.target.value)}
-                  placeholder="Contoh: 0812-3456-7890"
-                  required
-                  className="w-full min-h-[50px] px-3.5 text-base font-bold bg-slate-950 text-white border-2 border-slate-700 rounded-xl focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="idle-timeout-input" className="block text-xs font-black uppercase tracking-wider text-slate-300">
-                  Waktu Kunci Sesi Kasir Otomatis (Menit):
-                </label>
-                <input
-                  id="idle-timeout-input"
-                  type="number"
-                  min="5"
-                  max="240"
-                  value={idleTimeout}
-                  onChange={(e) => setIdleTimeout(parseInt(e.target.value, 10) || 45)}
-                  required
-                  className="w-full min-h-[50px] px-3.5 text-base font-bold bg-slate-950 text-white border-2 border-slate-700 rounded-xl focus:border-emerald-500 focus:outline-none tabular-nums"
-                />
-              </div>
-
-              <div className="sm:col-span-2 space-y-1.5">
-                <label htmlFor="receipt-footer-input" className="block text-xs font-black uppercase tracking-wider text-slate-300">
-                  Catatan Kaki Struk Belanja (Footer):
-                </label>
-                <input
-                  id="receipt-footer-input"
-                  type="text"
-                  value={receiptFooter}
-                  onChange={(e) => setReceiptFooter(e.target.value)}
-                  placeholder="Contoh: Terima kasih atas kunjungan Anda!"
-                  required
-                  className="w-full min-h-[50px] px-3.5 text-base font-bold bg-slate-950 text-white border-2 border-slate-700 rounded-xl focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-
-              <div className="sm:col-span-2 pt-2">
-                <label className="flex items-center gap-3 cursor-pointer p-4 bg-slate-950 border border-slate-800 rounded-2xl">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label htmlFor="store-name-input" className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                    Nama Toko
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={cashRounding}
-                    onChange={(e) => setCashRounding(e.target.checked)}
-                    className="w-6 h-6 rounded text-emerald-600 border-2 border-slate-700 bg-slate-900 focus:ring-emerald-500"
+                    id="store-name-input"
+                    type="text"
+                    value={storeName}
+                    onChange={(e) => setStoreName(e.target.value)}
+                    placeholder="Contoh: GROSSMART TOKO KELONTONG"
+                    required
+                    className="w-full h-10 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-sm text-gray-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
                   />
-                  <div>
-                    <span className="text-sm font-black text-white block">
-                      Aktifkan Pembulatan Kasir Otomatis (Cash Rounding)
-                    </span>
-                    <span className="text-xs text-slate-400 font-bold block mt-0.5">
-                      Membulatkan nominal kembalian ke kelipatan Rp 100 terdekat agar kasir tidak kekurangan koin receh.
-                    </span>
-                  </div>
-                </label>
-              </div>
-            </div>
+                </div>
 
-            <div className="pt-4 flex justify-end">
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                isLoading={isSaving}
-                soundFeedback="chime"
-                className="text-base font-black px-8 min-h-[52px] bg-emerald-600 hover:bg-emerald-500 shadow-xl"
-              >
-                Simpan Perubahan Pengaturan ➔
-              </Button>
-            </div>
-          </form>
+                <div className="sm:col-span-2">
+                  <label htmlFor="store-address-input" className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                    Alamat Lengkap Toko
+                  </label>
+                  <input
+                    id="store-address-input"
+                    type="text"
+                    value={storeAddress}
+                    onChange={(e) => setStoreAddress(e.target.value)}
+                    placeholder="Contoh: Jl. Raya Desa No. 12"
+                    required
+                    className="w-full h-10 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-sm text-gray-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="store-phone-input" className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                    Nomor HP / WhatsApp
+                  </label>
+                  <input
+                    id="store-phone-input"
+                    type="text"
+                    value={storePhone}
+                    onChange={(e) => setStorePhone(e.target.value)}
+                    placeholder="Contoh: 081234567890"
+                    required
+                    className="w-full h-10 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-sm text-gray-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="idle-timeout-input" className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                    Kunci Sesi Otomatis (Menit)
+                  </label>
+                  <input
+                    id="idle-timeout-input"
+                    type="number"
+                    min="5"
+                    max="240"
+                    value={idleTimeout}
+                    onChange={(e) => setIdleTimeout(parseInt(e.target.value, 10) || 45)}
+                    required
+                    className="w-full h-10 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-sm text-gray-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600 tabular-nums"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label htmlFor="receipt-footer-input" className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                    Catatan Kaki Struk
+                  </label>
+                  <input
+                    id="receipt-footer-input"
+                    type="text"
+                    value={receiptFooter}
+                    onChange={(e) => setReceiptFooter(e.target.value)}
+                    placeholder="Contoh: Terima kasih sudah berbelanja."
+                    required
+                    className="w-full h-10 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-sm text-gray-900 dark:text-slate-100 focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 pt-1">
+                  <label className="flex items-start gap-2.5 p-3 bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-800 rounded-xl cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={cashRounding}
+                      onChange={(e) => setCashRounding(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 rounded text-emerald-600 border-gray-300 dark:border-slate-700 dark:bg-slate-900 focus:ring-emerald-500"
+                    />
+                    <div>
+                      <span className="text-sm font-medium text-gray-900 dark:text-slate-100 block">
+                        Pembulatan Kembalian Tunai Otomatis
+                      </span>
+                      <span className="text-xs text-gray-500 dark:text-slate-400 block mt-0.5">
+                        Bulatkan tagihan tunai ke kelipatan Rp 100 terdekat saat pembayaran.
+                      </span>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-3 border-t border-gray-200 dark:border-slate-800">
+                <Button type="submit" variant="primary" size="md" isLoading={isSaving}>
+                  Simpan Perubahan
+                </Button>
+              </div>
+            </form>
+          </Card>
         )}
       </div>
     </OwnerLayout>

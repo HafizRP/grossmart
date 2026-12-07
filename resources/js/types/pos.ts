@@ -27,6 +27,7 @@ export interface CartItem {
   name: string;
   barcode?: string | null;
   unit: string;
+  image_url?: string | null;
   unit_price: number;
   regular_price: number;
   wholesale_price?: number | null;

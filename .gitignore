@@ -1,3 +1,4 @@
+# Laravel & PHP
 /node_modules
 /public/build
 /public/hot
@@ -10,18 +11,95 @@
 .phpunit.result.cache
 Homestead.json
 Homestead.yaml
-npm-debug.log
-yarn-error.log
+auth.json
+
+# Logs & Debugging
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# OS & System Junk
 .DS_Store
-.idea
-.vscode
-.agentsroom
-.mcp.json
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
 
-# Temporary Word locks
+# Editors & IDEs
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+.fleet/
+.zed/
+
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+.venv/
+venv/
+ENV/
+env/
+
+# Node / Frontend Caches
+.eslintcache
+.stylelintcache
+.tsbuildinfo
+.turbo/
+.parcel-cache/
+
+# Remotion & Video / Media Generation Artifacts
+.remotion/
+assets/frames/
+ad_frames/
+ad_assets/
+/*.mp4
+/*.wav
+generate_stop_motion_ad.py
+/public/videos/
+
+# Design & Media Artifacts
+/figcraft/
+/assets/
+
+# Local Agent / Tool Configs
+.claude/
+.agents/
+.omp/
+.superpowers/
+opencode.json
+/AGENTS.md
+# Temporary Word & Office Locks
 ~$*.doc*
+~$*.xls*
+~$*.ppt*
 
-# Proposal audit, backup, and OMP session artifacts
+# Backup & Temp Files
+*.tmp
+*.temp
+*.bak
+*.old
+*.orig
+*.rej
+
+# Agents & Proposal Audit Artifacts
+.agentsroom/
+.mcp.json
 .backup/
 .omp_sessions*/
 .audit_session
@@ -30,6 +108,9 @@ yarn-error.log
 audit.log
 generate.log
 *.lock.os
-__pycache__/
-*.pyc
 .audit_logs/
+/laporan
+/scripts
+/PLAN.md
+/plan
+/docs/

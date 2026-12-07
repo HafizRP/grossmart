@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { CartItem } from '@/types/pos';
+import { CartItem, Customer } from '@/types/pos';
 import { formatRupiah } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
 import { CartTable } from '@/Components/POS/CartTable';
+import { ShoppingBag, ChevronUp, X } from 'lucide-react';
 
 export interface MobileCartDrawerProps {
   items: CartItem[];
+  customers?: Customer[];
+  selectedCustomerId?: number | null;
+  onSelectCustomer?: (customerId: number | null) => void;
   onUpdateQuantity: (cartId: string, newQty: number) => void;
   onRemoveItem: (cartId: string) => void;
   onClearCart: () => void;
@@ -15,6 +19,9 @@ export interface MobileCartDrawerProps {
 
 export const MobileCartDrawer: React.FC<MobileCartDrawerProps> = ({
   items,
+  customers,
+  selectedCustomerId,
+  onSelectCustomer,
   onUpdateQuantity,
   onRemoveItem,
   onClearCart,
@@ -30,61 +37,58 @@ export const MobileCartDrawer: React.FC<MobileCartDrawerProps> = ({
 
   return (
     <>
-      {/* Bilah Bar Keranjang Mengambang Ergonomis (Hanya Muncul di Mobile/Tablet: lg:hidden) */}
-      {/* Terpasang di atas Bottom Nav Bar (bottom-20) dengan z-index 35 */}
-      <div className="fixed bottom-20 left-3 right-3 z-35 lg:hidden">
+      <div className="fixed bottom-16 left-3 right-3 z-30 lg:hidden">
         <button
           type="button"
           onClick={() => {
             sound.playClick();
             setIsOpen(true);
           }}
-          className="w-full min-h-[64px] bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 active:scale-[0.99] text-white rounded-2xl shadow-2xl px-4 py-3 flex items-center justify-between border-2 border-emerald-400 touch-manipulation cursor-pointer select-none"
+          className="w-full h-14 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-lg px-4 py-2 flex items-center justify-between cursor-pointer select-none"
         >
           <div className="flex items-center gap-3">
             <div className="relative">
-              <span className="text-2xl">🛒</span>
-              <span className="absolute -top-2 -right-2 bg-amber-400 text-slate-950 font-black text-xs px-2 py-0.5 rounded-full shadow">
+              <div className="w-8 h-8 rounded-lg bg-emerald-700 flex items-center justify-center">
+                <ShoppingBag className="w-4 h-4" />
+              </div>
+              <span className="absolute -top-1.5 -right-1.5 bg-white text-emerald-700 font-bold text-xs px-1.5 rounded-full tabular-nums">
                 {totalItemsCount}
               </span>
             </div>
             <div className="text-left">
-              <span className="text-[10px] uppercase font-black tracking-wider text-emerald-200 block">
+              <span className="text-xs text-emerald-100 block leading-tight">
                 Keranjang Belanja
               </span>
-              <span className="text-xl font-black block leading-none tabular-nums">
+              <span className="text-sm font-bold block leading-tight tabular-nums">
                 {formatRupiah(grandTotal)}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 bg-slate-900/80 text-emerald-400 font-black text-sm px-3.5 py-2 rounded-xl border border-slate-700 shadow">
-            <span>Buka Struk</span>
-            <span>▲</span>
+          <div className="flex items-center gap-1 font-semibold text-xs px-2.5 py-1.5 rounded-lg bg-emerald-700">
+            <span>Lihat</span>
+            <ChevronUp className="w-4 h-4" />
           </div>
         </button>
       </div>
 
-      {/* Full Bottom-Sheet Drawer Layar Penuh di Mobile */}
       {isOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
-          {/* Backdrop Gelap */}
           <div
-            className="fixed inset-0 bg-black/75 backdrop-blur-sm transition-opacity"
+            className="fixed inset-0 bg-black/45 transition-opacity"
             onClick={() => {
               sound.playClick();
               setIsOpen(false);
             }}
           />
 
-          {/* Lembar Konten Struk */}
-          <div className="relative bg-slate-950 rounded-t-3xl border-t-3 border-slate-800 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
-            {/* Handle Bar Penutup */}
-            <div className="p-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+          <div className="relative bg-white dark:bg-slate-900 rounded-t-2xl border-t border-gray-200 dark:border-slate-800 shadow-2xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-xl">🧾</span>
-                <span className="text-base font-black text-white">Struk Kasir Sementara</span>
-                <span className="text-xs font-bold text-slate-400">({totalItemsCount} barang)</span>
+                <ShoppingBag className="w-4 h-4 text-emerald-600" />
+                <h3 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                  Daftar Belanja
+                </h3>
               </div>
 
               <button
@@ -93,30 +97,26 @@ export const MobileCartDrawer: React.FC<MobileCartDrawerProps> = ({
                   sound.playClick();
                   setIsOpen(false);
                 }}
-                className="min-h-[44px] min-w-[44px] rounded-xl bg-slate-800 text-slate-300 font-black text-lg flex items-center justify-center hover:bg-slate-700 cursor-pointer"
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Tutup Keranjang"
               >
-                ✕
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Container Struk CartTable */}
-            <div className="flex-1 overflow-y-auto p-2">
+            <div className="flex-1 overflow-hidden p-2">
               <CartTable
                 items={items}
+                customers={customers}
+                selectedCustomerId={selectedCustomerId}
+                onSelectCustomer={onSelectCustomer}
                 onUpdateQuantity={onUpdateQuantity}
                 onRemoveItem={onRemoveItem}
-                onClearCart={() => {
-                  onClearCart();
+                onClearCart={onClearCart}
+                onHoldCart={() => {
                   setIsOpen(false);
+                  if (onHoldCart) onHoldCart();
                 }}
-                onHoldCart={
-                  onHoldCart
-                    ? () => {
-                        onHoldCart();
-                        setIsOpen(false);
-                      }
-                    : undefined
-                }
                 onCheckout={() => {
                   setIsOpen(false);
                   onCheckout();

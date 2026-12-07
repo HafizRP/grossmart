@@ -1,7 +1,22 @@
 import React from 'react';
 import { Link } from '@inertiajs/react';
 import { OwnerLayout } from '@/Layouts/OwnerLayout';
+import { Card, PageHeader, StatCard } from '@/Components/UI/Card';
+import { Badge } from '@/Components/UI/Badge';
 import { formatRupiah, formatTanggalWaktu } from '@/Utils/format';
+import {
+  TrendingUp,
+  BookOpen,
+  Truck,
+  AlertTriangle,
+  Clock,
+  ShoppingCart,
+  Package,
+  ArrowRight,
+  Receipt,
+  CheckCircle2,
+  Plus,
+} from 'lucide-react';
 
 export interface DashboardMetrics {
   today_revenue: number;
@@ -38,6 +53,15 @@ export interface OwnerDashboardProps {
   user_name: string;
 }
 
+function getPaymentBadge(method: string) {
+  const m = (method || '').toUpperCase();
+  if (m === 'CASH') return <Badge variant="success">Tunai</Badge>;
+  if (m === 'TRANSFER') return <Badge variant="info">Transfer / QRIS</Badge>;
+  if (m === 'RECEIVABLE') return <Badge variant="warning">Bon Tempo</Badge>;
+  if (m === 'SPLIT') return <Badge variant="neutral">Campur</Badge>;
+  return <Badge variant="neutral">{method}</Badge>;
+}
+
 export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   metrics = {
     today_revenue: 0,
@@ -52,229 +76,204 @@ export const OwnerDashboard: React.FC<OwnerDashboardProps> = ({
   user_name = 'Pemilik Toko',
 }) => {
   return (
-    <OwnerLayout title="Ringkasan Warung - Grossmart" userName={user_name}>
-      <div className="space-y-6 max-w-7xl">
-        {/* Banner Selamat Datang & Pintasan Cepat */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-5 sm:p-6 rounded-3xl border border-slate-800 shadow-xl">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-2xl">👋</span>
-              <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                Selamat Datang, {user_name}!
-              </h2>
-            </div>
-            <p className="text-sm font-bold text-slate-400">
-              Pantau arus omzet, sisa bon pembeli, dan barang dagangan yang perlu segera dikulak.
-            </p>
-          </div>
+    <OwnerLayout title="Ringkasan Toko" userName={user_name}>
+      <div className="space-y-5 max-w-7xl">
+        <PageHeader
+          title={`Ringkasan Toko — ${user_name}`}
+          description="Pantau penjualan hari ini, piutang pelanggan, dan stok barang yang perlu diisi ulang."
+          actions={
+            <>
+              <Link
+                href="/pos"
+                className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm transition-colors inline-flex items-center gap-1.5 shadow-sm"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span>Buka Kasir</span>
+              </Link>
+              <Link
+                href="/owner/purchases"
+                className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 font-medium text-sm border border-gray-300 dark:border-slate-700 transition-colors inline-flex items-center gap-1.5"
+              >
+                <Truck className="w-4 h-4 text-gray-500" />
+                <span>Kulakan</span>
+              </Link>
+              <Link
+                href="/owner/products"
+                className="h-9 px-3.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 font-medium text-sm border border-gray-300 dark:border-slate-700 transition-colors inline-flex items-center gap-1.5"
+              >
+                <Package className="w-4 h-4 text-gray-500" />
+                <span>Produk</span>
+              </Link>
+            </>
+          }
+        />
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/pos"
-              className="min-h-[50px] px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-sm shadow-lg border border-emerald-500 transition-all flex items-center gap-2 cursor-pointer"
-            >
-              <span>🛒</span>
-              <span>Layar Kasir</span>
-            </Link>
-            <Link
-              href="/owner/products"
-              className="min-h-[50px] px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 font-black text-sm border border-slate-700 transition-all flex items-center gap-2 cursor-pointer"
-            >
-              <span>📦</span>
-              <span>Kelola Barang</span>
-            </Link>
-          </div>
-        </div>
-
-        {/* 5 Kartu Metrik Ringkasan Jumbo */}
+        {/* 5 Kartu Ringkasan */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
-          {/* 1. Omzet Hari Ini */}
-          <div className="p-5 bg-gradient-to-br from-emerald-600 to-teal-800 text-white rounded-3xl border-2 border-emerald-500 shadow-lg flex flex-col justify-between">
-            <div>
-              <span className="text-xs uppercase font-black tracking-wider text-emerald-200 block">
-                💰 OMZET KAS HARI INI
-              </span>
-              <span className="text-2xl sm:text-3xl font-black block mt-1.5 tabular-nums tracking-tight">
-                {formatRupiah(metrics.today_revenue)}
-              </span>
-            </div>
-            <span className="text-xs font-bold text-emerald-200 mt-3 pt-2 border-t border-emerald-500/50 block">
-              ✓ {metrics.today_transactions_count} Nota Sukses
-            </span>
-          </div>
+          <StatCard
+            label="Penjualan Hari Ini"
+            value={formatRupiah(metrics.today_revenue)}
+            tone="success"
+            icon={<TrendingUp className="w-4 h-4" />}
+            footer={<span>{metrics.today_transactions_count} transaksi selesai</span>}
+          />
 
-          {/* 2. Total Bon Piutang Pembeli */}
-          <div className="p-5 bg-slate-900 rounded-3xl border-2 border-amber-500/40 shadow-sm flex flex-col justify-between">
-            <div>
-              <span className="text-xs uppercase font-black text-amber-400 tracking-wider block">
-                📖 BUKU BON (UTANG WARGA)
-              </span>
-              <span className="text-2xl sm:text-3xl font-black text-amber-300 block mt-1.5 tabular-nums tracking-tight">
-                {formatRupiah(metrics.total_customer_receivables)}
-              </span>
-            </div>
-            <Link
-              href="/owner/reports"
-              className="min-h-[36px] text-xs font-black text-amber-400 hover:text-amber-300 hover:underline mt-3 pt-2 border-t border-slate-800 flex items-center justify-between"
-            >
-              <span>Buka Rincian Bon</span>
-              <span>➔</span>
-            </Link>
-          </div>
+          <StatCard
+            label="Piutang Pelanggan"
+            value={formatRupiah(metrics.total_customer_receivables)}
+            tone="warning"
+            icon={<BookOpen className="w-4 h-4" />}
+            footer={
+              <Link
+                href="/owner/receivables"
+                className="font-medium text-amber-700 dark:text-amber-400 hover:underline flex items-center justify-between"
+              >
+                <span>Lihat Buku Bon</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            }
+          />
 
-          {/* 3. Utang ke Pemasok / Agen */}
-          <div className="p-5 bg-slate-900 rounded-3xl border-2 border-blue-500/40 shadow-sm flex flex-col justify-between">
-            <div>
-              <span className="text-xs uppercase font-black text-blue-400 tracking-wider block">
-                🚚 UTANG KULAKAN AGEN
-              </span>
-              <span className="text-2xl sm:text-3xl font-black text-blue-300 block mt-1.5 tabular-nums tracking-tight">
-                {formatRupiah(metrics.total_supplier_payables)}
-              </span>
-            </div>
-            <span className="text-xs font-bold text-slate-400 mt-3 pt-2 border-t border-slate-800 block">
-              Faktur Belum Lunas
-            </span>
-          </div>
+          <StatCard
+            label="Utang ke Pemasok"
+            value={formatRupiah(metrics.total_supplier_payables)}
+            tone="info"
+            icon={<Truck className="w-4 h-4" />}
+            footer={
+              <Link
+                href="/owner/purchases"
+                className="font-medium text-sky-700 dark:text-sky-400 hover:underline flex items-center justify-between"
+              >
+                <span>Lihat Kulakan</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            }
+          />
 
-          {/* 4. Peringatan Stok Menipis */}
-          <div className="p-5 bg-slate-900 rounded-3xl border-2 border-rose-500/40 shadow-sm flex flex-col justify-between">
-            <div>
-              <span className="text-xs uppercase font-black text-rose-400 tracking-wider block">
-                ⚠️ STOK HAMPIR HABIS
-              </span>
-              <span className="text-2xl sm:text-3xl font-black text-rose-300 block mt-1.5 tabular-nums tracking-tight">
-                {metrics.low_stock_count} Macam
-              </span>
-            </div>
-            <Link
-              href="/owner/products"
-              className="min-h-[36px] text-xs font-black text-rose-400 hover:text-rose-300 hover:underline mt-3 pt-2 border-t border-slate-800 flex items-center justify-between"
-            >
-              <span>Periksa Kulakan</span>
-              <span>➔</span>
-            </Link>
-          </div>
+          <StatCard
+            label="Stok Menipis"
+            value={`${metrics.low_stock_count} barang`}
+            tone="danger"
+            icon={<AlertTriangle className="w-4 h-4" />}
+            footer={
+              <Link
+                href="/owner/products"
+                className="font-medium text-rose-700 dark:text-rose-400 hover:underline flex items-center justify-between"
+              >
+                <span>Kelola Stok</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            }
+          />
 
-          {/* 5. Barang Mendekati Kedaluwarsa */}
-          <div className="p-5 bg-slate-900 rounded-3xl border-2 border-purple-500/40 shadow-sm flex flex-col justify-between">
-            <div>
-              <span className="text-xs uppercase font-black text-purple-400 tracking-wider block">
-                ⏳ MENDEKATI KEDALUWARSA
-              </span>
-              <span className="text-2xl sm:text-3xl font-black text-purple-300 block mt-1.5 tabular-nums tracking-tight">
-                {metrics.expiring_soon_count} Macam
-              </span>
-            </div>
-            <span className="text-xs font-bold text-slate-400 mt-3 pt-2 border-t border-slate-800 block">
-              Cek Rak & Lakukan Obral
-            </span>
-          </div>
+          <StatCard
+            label="Mendekati Kedaluwarsa"
+            value={`${metrics.expiring_soon_count} barang`}
+            tone="default"
+            icon={<Clock className="w-4 h-4" />}
+            footer={<span>Perlu dicek di rak</span>}
+          />
         </div>
 
-        {/* Aktivitas Nota Masuk & Barang Kritis */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Kolom Kiri: Riwayat Transaksi Hari Ini */}
-          <div className="lg:col-span-7 bg-slate-900 rounded-3xl border border-slate-800 p-5 shadow-sm space-y-4">
+        {/* Transaksi Terbaru & Stok Menipis */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <Card className="lg:col-span-7 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-xl font-black text-white">
-                  Aktivitas Nota Penjualan Kasir
-                </h3>
-                <span className="text-xs font-bold text-slate-400">
-                  Transaksi masuk terkini hari ini
-                </span>
+                <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                  Transaksi Kasir Terbaru
+                </h2>
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  Daftar penjualan yang baru masuk hari ini
+                </p>
               </div>
               <Link
                 href="/sales"
-                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-emerald-400 border border-slate-700 flex items-center gap-1 transition-all"
+                className="h-8 px-3 rounded-lg bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-xs font-medium text-emerald-700 dark:text-emerald-400 border border-gray-200 dark:border-slate-700 inline-flex items-center gap-1 transition-colors"
               >
-                <span>Lihat Semua Nota</span>
-                <span>➔</span>
+                <span>Semua Nota</span>
+                <ArrowRight className="w-3 h-3" />
               </Link>
             </div>
 
             {recent_transactions.length === 0 ? (
-              <div className="p-8 text-center bg-slate-950/60 rounded-2xl border border-dashed border-slate-800">
-                <span className="text-3xl block mb-1">🧾</span>
-                <p className="text-sm font-bold text-slate-400">Belum ada transaksi penjualan hari ini</p>
+              <div className="p-8 text-center bg-gray-50 dark:bg-slate-950 rounded-xl border border-dashed border-gray-200 dark:border-slate-800 text-gray-500 dark:text-slate-400">
+                <Receipt className="w-8 h-8 mx-auto mb-2 text-gray-400" />
+                <p className="text-sm font-medium text-gray-700 dark:text-slate-300">Belum ada transaksi hari ini</p>
+                <p className="text-xs mt-0.5">Buka kasir untuk mulai mencatat penjualan.</p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-800 space-y-2">
+              <div className="divide-y divide-gray-100 dark:divide-slate-800">
                 {recent_transactions.map((tx) => (
-                  <div key={tx.id} className="pt-2.5 first:pt-0 flex items-center justify-between gap-3">
-                    <div>
-                      <span className="font-mono font-black text-base text-white block leading-tight">
-                        {tx.invoice_number}
-                      </span>
-                      <span className="text-xs font-bold text-slate-400 block mt-0.5">
-                        Kasir: <strong className="text-slate-200">{tx.cashier_name}</strong> &bull; {formatTanggalWaktu(tx.created_at)}
+                  <div key={tx.id} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-xs text-gray-900 dark:text-slate-100 truncate">
+                          {tx.invoice_number}
+                        </span>
+                        {getPaymentBadge(tx.payment_method)}
+                      </div>
+                      <span className="text-xs text-gray-500 dark:text-slate-400 block mt-1">
+                        Kasir: <strong className="font-medium text-gray-700 dark:text-slate-300">{tx.cashier_name}</strong>
+                        {tx.customer_name ? ` • Pembeli: ${tx.customer_name}` : ''} &bull; {formatTanggalWaktu(tx.created_at)}
                       </span>
                     </div>
 
-                    <div className="text-right">
-                      <span className="text-base sm:text-lg font-black text-emerald-400 block tabular-nums">
-                        {formatRupiah(tx.total_amount)}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-slate-800 text-slate-300 uppercase border border-slate-700">
-                        {tx.payment_method}
-                      </span>
-                    </div>
+                    <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
+                      {formatRupiah(tx.total_amount)}
+                    </span>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </Card>
 
-          {/* Kolom Kanan: Daftar Barang Perlu Kulakan Ulang */}
-          <div className="lg:col-span-5 bg-slate-900 rounded-3xl border border-slate-800 p-5 shadow-sm space-y-4">
+          <Card className="lg:col-span-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-xl font-black text-white">
-                  Daftar Kulakan Kritis
-                </h3>
-                <span className="text-xs font-bold text-slate-400">
-                  Stok barang hampir habis di rak
-                </span>
+                <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                  Barang Perlu Kulakan
+                </h2>
+                <p className="text-xs text-gray-500 dark:text-slate-400">
+                  Stok sudah mendekati batas minimum
+                </p>
               </div>
               <Link
-                href="/owner/products"
-                className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-black text-rose-400 border border-slate-700 flex items-center gap-1 transition-all"
+                href="/owner/purchases"
+                className="h-8 px-3 rounded-lg bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-xs font-medium text-rose-700 dark:text-rose-400 border border-gray-200 dark:border-slate-700 inline-flex items-center gap-1 transition-colors"
               >
-                <span>Kelola Stok</span>
-                <span>➔</span>
+                <span>Catat Kulakan</span>
+                <Plus className="w-3 h-3" />
               </Link>
             </div>
 
             {low_stock_products.length === 0 ? (
-              <div className="p-8 text-center bg-slate-950/60 rounded-2xl border border-slate-800">
-                <span className="text-3xl block mb-1">🎉</span>
-                <p className="text-base font-black text-emerald-400">Semua Stok Barang Aman</p>
-                <p className="text-xs text-slate-500 mt-0.5">Tidak ada barang yang berada di bawah batas minimum</p>
+              <div className="p-8 text-center bg-gray-50 dark:bg-slate-950 rounded-xl border border-dashed border-gray-200 dark:border-slate-800 text-gray-500 dark:text-slate-400">
+                <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-emerald-600" />
+                <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Stok Masih Aman</p>
+                <p className="text-xs mt-0.5">Belum ada barang di bawah batas minimum.</p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-800 space-y-2">
+              <div className="divide-y divide-gray-100 dark:divide-slate-800">
                 {low_stock_products.map((item) => (
-                  <div key={item.id} className="pt-2.5 first:pt-0 flex items-center justify-between gap-3">
+                  <div key={item.id} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <span className="font-black text-sm sm:text-base text-white block truncate">
+                      <span className="font-semibold text-xs text-gray-900 dark:text-slate-100 block truncate">
                         {item.name}
                       </span>
-                      <span className="text-xs font-bold text-slate-400 block">
-                        SKU: {item.sku} &bull; Batas: {item.min_stock_alert} {item.unit}
+                      <span className="text-xs text-gray-500 dark:text-slate-400 block mt-0.5">
+                        {item.sku} &bull; Min: {item.min_stock_alert} {item.unit}
                       </span>
                     </div>
 
-                    <div className="text-right">
-                      <span className="px-2.5 py-1 rounded-xl text-xs font-black bg-rose-950 text-rose-300 border border-rose-800 block">
-                        Sisa {item.current_stock} {item.unit}
-                      </span>
-                    </div>
+                    <Badge variant="danger">
+                      Sisa {item.current_stock} {item.unit}
+                    </Badge>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </Card>
         </div>
       </div>
     </OwnerLayout>

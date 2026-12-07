@@ -10,6 +10,7 @@ use App\Models\Sequence;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class CashDropController extends Controller
@@ -40,7 +41,10 @@ class CashDropController extends Controller
     {
         $request->validate([
             'amount' => 'required|integer|min:1000',
-            'received_by' => 'required|exists:users,id',
+            'received_by' => [
+                'required',
+                Rule::exists('users', 'id')->where(fn ($q) => $q->where('role', 'owner')->where('is_active', true)),
+            ],
             'notes' => 'nullable|string|max:500',
         ]);
 

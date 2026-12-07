@@ -2,38 +2,55 @@ import React, { useState, useEffect } from 'react';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { PageProps } from '@/types';
 import { sound } from '@/Utils/sound';
+import { formatTanggalWaktu } from '@/Utils/format';
 import { ToastProvider } from '@/Components/UI/Toast';
 import { OfflineBanner } from '@/Components/UI/OfflineBanner';
-import { BottomNavBar } from '@/Components/UI/BottomNavBar';
+import { BottomNavBar, NavItem } from '@/Components/UI/BottomNavBar';
+import { ThemeToggle } from '@/Components/UI/ThemeToggle';
 import { subscribeInstallPrompt, promptPWAInstall } from '@/registerServiceWorker';
+import {
+  ShoppingCart,
+  Receipt,
+  LayoutDashboard,
+  Download,
+  Wallet,
+  Volume2,
+  VolumeX,
+  LogOut,
+  User,
+  Clock,
+  Store,
+} from 'lucide-react';
 
 export interface PosLayoutProps {
   title?: string;
   cashierName?: string;
   shiftStartTime?: string;
+  scrollable?: boolean;
   children: React.ReactNode;
   onOpenCashDrop?: () => void;
   onCloseShift?: () => void;
 }
 
 export const PosLayout: React.FC<PosLayoutProps> = ({
-  title = 'Kasir Grossmart',
-  cashierName = 'Kasir',
+  title = 'Kasir - Grossmart',
+  cashierName,
   shiftStartTime,
+  scrollable = false,
   children,
   onOpenCashDrop,
   onCloseShift,
 }) => {
   const { url, props } = usePage<PageProps>();
+  const displayCashierName = cashierName || props.auth?.user?.name || 'Kasir';
   const isOwner = Boolean(props.auth?.user?.role === 'owner');
   const [isAudioMuted, setIsAudioMuted] = useState<boolean>(sound.isMuted);
   const [canInstallPWA, setCanInstallPWA] = useState<boolean>(false);
 
   useEffect(() => {
-    const unsubscribe = subscribeInstallPrompt((canInstall) => {
+    return subscribeInstallPrompt((canInstall) => {
       setCanInstallPWA(canInstall);
     });
-    return unsubscribe;
   }, []);
 
   const toggleAudio = () => {
@@ -45,41 +62,29 @@ export const PosLayout: React.FC<PosLayoutProps> = ({
     }
   };
 
-  const navItems = [
+  const navItems: NavItem[] = [
     {
       id: 'pos',
       label: 'Kasir',
       href: '/pos',
       active: url === '/pos' || url.startsWith('/pos/'),
-      icon: (
-        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-        </svg>
-      ),
+      icon: <ShoppingCart className="w-5 h-5" />,
     },
     {
       id: 'sales',
-      label: 'Riwayat Nota',
+      label: 'Riwayat',
       href: '/sales',
       active: url.startsWith('/sales'),
-      icon: (
-        <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-        </svg>
-      ),
+      icon: <Receipt className="w-5 h-5" />,
     },
     ...(isOwner
       ? [
           {
             id: 'owner-dashboard',
-            label: 'Pemilik',
+            label: 'Kelola Toko',
             href: '/owner/dashboard',
             active: url.startsWith('/owner'),
-            icon: (
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-              </svg>
-            ),
+            icon: <LayoutDashboard className="w-5 h-5" />,
           },
         ]
       : []),
@@ -90,39 +95,67 @@ export const PosLayout: React.FC<PosLayoutProps> = ({
       <Head title={title} />
       <OfflineBanner />
 
-      {/* Container Full-Viewport: Di desktop 100vh tanpa scroll window; di mobile flex responsif */}
-      <div className="h-screen w-screen overflow-hidden bg-slate-950 flex flex-col antialiased select-none text-slate-100">
-        {/* Header Navigasi Kasir Ramping (56px) */}
-        <header className="h-14 shrink-0 bg-slate-900 border-b border-slate-800 px-3 sm:px-5 flex items-center justify-between z-30">
-          {/* Logo & Info Kasir */}
+      <div className="h-screen w-full overflow-hidden bg-gray-50 dark:bg-slate-950 flex flex-col text-gray-900 dark:text-slate-100">
+        {/* Header Kasir */}
+        <header className="h-14 shrink-0 bg-white dark:bg-slate-900 border-b border-gray-200 dark:border-slate-800 px-3 sm:px-4 flex items-center justify-between z-30">
           <div className="flex items-center gap-3">
-            <Link href="/pos" className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white font-black text-xl shadow-md border border-emerald-500">
-                G
+            <Link href="/pos" className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
+                <Store className="w-4 h-4" />
               </div>
-              <div className="leading-tight">
-                <span className="text-base sm:text-lg font-black tracking-tight text-white block">
-                  GROSSMART
-                </span>
-                <span className="text-[10px] font-bold text-emerald-400 hidden sm:block">
-                  POS Kelontong Mandiri
-                </span>
-              </div>
+              <span className="text-sm font-bold text-gray-900 dark:text-slate-100">
+                Grossmart
+              </span>
             </Link>
 
-            {/* Status Kasir Aktif */}
-            <div className="hidden md:flex items-center gap-2 pl-3 ml-2 border-l border-slate-800 text-xs">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="font-extrabold text-slate-200">{cashierName}</span>
+            <nav className="hidden sm:flex items-center gap-1 pl-3 border-l border-gray-200 dark:border-slate-800">
+              <Link
+                href="/pos"
+                className={`h-8 px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                  url === '/pos'
+                    ? 'bg-emerald-50 text-emerald-700 font-semibold dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <ShoppingCart className="w-3.5 h-3.5" />
+                <span>Kasir</span>
+              </Link>
+              <Link
+                href="/sales"
+                className={`h-8 px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                  url.startsWith('/sales')
+                    ? 'bg-emerald-50 text-emerald-700 font-semibold dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span>Riwayat Nota</span>
+              </Link>
+              {isOwner && (
+                <Link
+                  href="/owner/dashboard"
+                  className="h-8 px-2.5 rounded-lg text-xs font-medium text-gray-600 dark:text-slate-300 hover:bg-gray-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  <span>Kelola Toko</span>
+                </Link>
+              )}
+            </nav>
+
+            <div className="hidden lg:flex items-center gap-2 pl-3 border-l border-gray-200 dark:border-slate-800 text-xs text-gray-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 bg-gray-100 dark:bg-slate-800 px-2.5 py-1 rounded-md text-gray-700 dark:text-slate-200 font-medium">
+                <User className="w-3.5 h-3.5 text-gray-500" />
+                <span>{displayCashierName}</span>
+              </span>
               {shiftStartTime && (
-                <span className="text-slate-400">
-                  &bull; Shift: {shiftStartTime}
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Mulai {formatTanggalWaktu(shiftStartTime)}</span>
                 </span>
               )}
             </div>
           </div>
 
-          {/* Quick Action Buttons (Min-Touch 48px) */}
           <div className="flex items-center gap-1.5 sm:gap-2">
             {canInstallPWA && (
               <button
@@ -131,9 +164,9 @@ export const PosLayout: React.FC<PosLayoutProps> = ({
                   sound.playClick();
                   promptPWAInstall();
                 }}
-                className="hidden lg:flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 font-bold text-xs cursor-pointer transition-all active:scale-95"
+                className="hidden lg:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 hover:bg-gray-50 text-xs font-medium cursor-pointer"
               >
-                <span>📲</span>
+                <Download className="w-3.5 h-3.5" />
                 <span>Pasang Aplikasi</span>
               </button>
             )}
@@ -145,27 +178,24 @@ export const PosLayout: React.FC<PosLayoutProps> = ({
                   sound.playClick();
                   onOpenCashDrop();
                 }}
-                className="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-blue-400 border border-slate-700 font-black text-xs cursor-pointer transition-all active:scale-95 flex items-center gap-1.5"
-                title="Setor kas laci ke brankas pemilik"
+                className="h-8 px-2.5 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 font-medium text-xs cursor-pointer flex items-center gap-1.5"
               >
-                <span>🛡️</span>
-                <span className="hidden sm:inline">Setor Brankas</span>
+                <Wallet className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <span className="hidden sm:inline">Setor Kas</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={toggleAudio}
-              className={`min-h-[44px] min-w-[44px] p-2 rounded-xl border transition-all cursor-pointer flex items-center justify-center active:scale-95 ${
-                isAudioMuted
-                  ? 'bg-rose-950/60 text-rose-400 border-rose-800'
-                  : 'bg-slate-800 text-emerald-400 border-slate-700'
-              }`}
-              title={isAudioMuted ? 'Suara dimatikan' : 'Suara aktif'}
-              aria-label="Toggle Suara"
+              className="h-8 w-8 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-600 dark:text-slate-300 cursor-pointer flex items-center justify-center"
+              title={isAudioMuted ? 'Aktifkan Suara' : 'Matikan Suara'}
+              aria-label="Atur Suara"
             >
-              {isAudioMuted ? '🔇' : '🔊'}
+              {isAudioMuted ? <VolumeX className="w-4 h-4 text-rose-500" /> : <Volume2 className="w-4 h-4 text-emerald-600" />}
             </button>
+
+            <ThemeToggle compact />
 
             {onCloseShift && (
               <button
@@ -174,21 +204,23 @@ export const PosLayout: React.FC<PosLayoutProps> = ({
                   sound.playClick();
                   onCloseShift();
                 }}
-                className="min-h-[44px] px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-xs cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 shadow-md border border-rose-500"
+                className="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs cursor-pointer flex items-center gap-1.5"
               >
-                <span>🔒</span>
-                <span>Tutup Shift</span>
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Tutup Kasir</span>
               </button>
             )}
           </div>
         </header>
 
-        {/* Konten Utama Aplikasi: 100% Mengisi Sisa Viewport */}
-        <main className="flex-1 min-h-0 w-full overflow-y-auto flex flex-col p-2 sm:p-3 lg:p-4 pb-20 sm:pb-3">
+        <main
+          className={`flex-1 min-h-0 w-full p-2.5 sm:p-3 pb-20 sm:pb-4 ${
+            scrollable ? 'overflow-y-auto' : 'overflow-hidden flex flex-col'
+          }`}
+        >
           {children}
         </main>
 
-        {/* Mobile Bottom Navigation (Hanya di Layar Kecil) */}
         <BottomNavBar items={navItems} />
       </div>
     </ToastProvider>

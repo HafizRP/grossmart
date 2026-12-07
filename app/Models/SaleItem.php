@@ -21,6 +21,7 @@ class SaleItem extends Model
         'quantity',
         'discount',
         'subtotal',
+        'consignment_settlement_id',
     ];
 
     protected $casts = [
@@ -39,5 +40,10 @@ class SaleItem extends Model
     public function product()
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function returnItems()
+    {
+        return $this->hasMany(SaleReturnItem::class);
     }
 }

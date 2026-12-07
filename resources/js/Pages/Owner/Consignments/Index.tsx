@@ -3,9 +3,12 @@ import { router } from '@inertiajs/react';
 import { OwnerLayout } from '@/Layouts/OwnerLayout';
 import { Modal } from '@/Components/UI/Modal';
 import { Button } from '@/Components/UI/Button';
+import { Card, PageHeader, StatCard } from '@/Components/UI/Card';
+import { Badge } from '@/Components/UI/Badge';
 import { formatRupiah } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
 import { useToast } from '@/Components/UI/Toast';
+import { Users, Calculator } from 'lucide-react';
 
 interface ConsignorProduct {
   id: number;
@@ -70,13 +73,11 @@ export default function ConsignmentsIndex({
 }: ConsignmentsIndexProps) {
   const toast = useToast();
 
-  // Modal Tambah Penitip
   const [consignorModalOpen, setConsignorModalOpen] = useState(false);
   const [cName, setCName] = useState('');
   const [cPhone, setCPhone] = useState('');
   const [cAddress, setCAddress] = useState('');
 
-  // Modal Rekonsiliasi Bagi Hasil
   const [settlementModalOpen, setSettlementModalOpen] = useState(false);
   const [selectedConsignorId, setSelectedConsignorId] = useState<number | ''>('');
   const [startDate, setStartDate] = useState(
@@ -96,7 +97,7 @@ export default function ConsignmentsIndex({
       {
         onSuccess: () => {
           sound.playChime();
-          toast.success('Data warga penitip berhasil disimpan');
+          toast.success('Data penitip barang berhasil disimpan');
           setConsignorModalOpen(false);
           setCName('');
           setCPhone('');
@@ -109,7 +110,7 @@ export default function ConsignmentsIndex({
   const handleSaveSettlement = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedConsignorId) {
-      toast.error('Pilih nama warga penitip.');
+      toast.error('Pilih nama penitip.');
       return;
     }
 
@@ -124,145 +125,113 @@ export default function ConsignmentsIndex({
       },
       {
         onSuccess: () => {
-          sound.playChime();
-          toast.success('Bagi hasil berhasil dibukukan!');
+          setSubmitting(false);
           setSettlementModalOpen(false);
-          setSubmitting(false);
+          sound.playChime();
+          toast.success('Bagi hasil konsinyasi berhasil dihitung');
+          setNotes('');
         },
-        onError: (errs) => {
-          sound.playError();
-          toast.error(errs.consignor_id || 'Gagal menghitung bagi hasil.');
+        onError: () => {
           setSubmitting(false);
+          sound.playError();
+          toast.error('Gagal menghitung bagi hasil');
         },
       }
     );
   };
 
+  const inputClass =
+    'w-full h-10 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-sm text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none';
+
   return (
-    <OwnerLayout title="Rekonsiliasi Makanan Titipan Warga - Grossmart">
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Makanan Titipan Warga (Konsinyasi)
-            </h1>
-            <p className="text-sm font-bold text-slate-400 mt-1">
-              Kelola titipan kue basah, kerupuk, atau gorengan tetangga dan hitung bagi hasil terjual transparan.
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => {
-                sound.playClick();
-                setConsignorModalOpen(true);
-              }}
-              className="font-black text-sm"
-            >
-              + Tambah Penitip
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              onClick={() => {
-                sound.playClick();
-                setSelectedConsignorId(consignors[0]?.id || '');
-                setSettlementModalOpen(true);
-              }}
-              className="font-black text-sm"
-            >
-              🤝 Hitung Bagi Hasil
-            </Button>
-          </div>
+    <OwnerLayout title="Titipan Barang (Konsinyasi)">
+      <div className="space-y-4">
+        <PageHeader
+          title="Titipan Barang (Konsinyasi)"
+          description="Kelola barang titipan tetangga atau pemasok dan hitung bagi hasil penjualannya."
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  sound.playClick();
+                  setConsignorModalOpen(true);
+                }}
+              >
+                <Users className="w-4 h-4" />
+                <span>Penitip Baru</span>
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  sound.playClick();
+                  setSelectedConsignorId(consignors[0]?.id || '');
+                  setSettlementModalOpen(true);
+                }}
+              >
+                <Calculator className="w-4 h-4" />
+                <span>Hitung Bagi Hasil</span>
+              </Button>
+            </>
+          }
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <StatCard label="Penitip Terdaftar" value={`${summary.consignors_count} Orang`} footer={<span>Pemilik barang titipan</span>} />
+          <StatCard label="Produk Titipan" value={`${summary.products_count} Item`} footer={<span>Aktif dijual di toko</span>} />
+          <StatCard label="Diserahkan ke Penitip" value={formatRupiah(summary.total_paid)} tone="success" footer={<span>Total bagi hasil dibayar</span>} />
+          <StatCard label="Keuntungan Toko" value={formatRupiah(summary.total_profit)} tone="warning" footer={<span>Selisih harga jual toko</span>} />
         </div>
 
-        {/* Ringkasan */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Warga Penitip</span>
-            <div className="text-2xl sm:text-3xl font-black text-white mt-2">
-              {summary.consignors_count} Orang
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Tetangga terdaftar</span>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Varian Makanan</span>
-            <div className="text-2xl sm:text-3xl font-black text-white mt-2">
-              {summary.products_count} Produk
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Produk tipe titipan</span>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Dibagikan ke Warga</span>
-            <div className="text-2xl sm:text-3xl font-black text-emerald-400 mt-2">
-              {formatRupiah(summary.total_paid)}
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Hak uang penitip</span>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Bagi Hasil Kas Warung</span>
-            <div className="text-2xl sm:text-3xl font-black text-amber-400 mt-2">
-              {formatRupiah(summary.total_profit)}
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Keuntungan warung</span>
-          </div>
-        </div>
-
-        {/* Tabel Riwayat Bagi Hasil */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        <Card padding="none" className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-slate-800 bg-slate-950/50 text-[11px] font-black uppercase tracking-wider text-slate-400">
-                  <th className="py-4 px-4">No. Rekonsiliasi</th>
-                  <th className="py-4 px-4">Nama Warga Penitip</th>
-                  <th className="py-4 px-4">Periode Penjualan</th>
-                  <th className="py-4 px-4 text-center">Total Laku</th>
-                  <th className="py-4 px-4 text-right">Uang Diserahkan ke Warga</th>
-                  <th className="py-4 px-4 text-right">Margin Warung</th>
-                  <th className="py-4 px-4 text-center">Status</th>
+                <tr className="border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950/80 text-xs font-semibold text-gray-600 dark:text-slate-400">
+                  <th className="py-3 px-4">No. Rekap</th>
+                  <th className="py-3 px-4">Penitip</th>
+                  <th className="py-3 px-4">Periode</th>
+                  <th className="py-3 px-4 text-center">Terjual</th>
+                  <th className="py-3 px-4 text-right">Hak Penitip</th>
+                  <th className="py-3 px-4 text-right">Margin Toko</th>
+                  <th className="py-3 px-4 text-center">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 text-sm">
+              <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {settlements.data.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500 font-bold">
-                      Belum ada catatan rekonsiliasi bagi hasil titipan.
+                    <td colSpan={7} className="py-10 text-center text-sm text-gray-500 dark:text-slate-400">
+                      Belum ada catatan bagi hasil barang titipan.
                     </td>
                   </tr>
                 ) : (
                   settlements.data.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="py-4 px-4">
-                        <span className="font-mono font-bold text-white block">
-                          {item.settlement_number}
-                        </span>
-                        <span className="text-xs text-slate-400">
+                    <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-4">
+                        <span className="font-semibold text-gray-900 dark:text-slate-100 block">{item.settlement_number}</span>
+                        <span className="text-xs text-gray-500 dark:text-slate-400">
                           {new Date(item.created_at).toLocaleDateString('id-ID')}
                         </span>
                       </td>
-                      <td className="py-4 px-4 font-black text-white">
-                        {item.consignor?.name || 'Warga Umum'}
+                      <td className="py-3 px-4 font-medium text-gray-900 dark:text-slate-100">
+                        {item.consignor?.name || 'Penitip Umum'}
                       </td>
-                      <td className="py-4 px-4 text-xs text-slate-300">
-                        {new Date(item.start_date).toLocaleDateString('id-ID')} s.d.{' '}
-                        {new Date(item.end_date).toLocaleDateString('id-ID')}
+                      <td className="py-3 px-4 text-xs text-gray-600 dark:text-slate-400">
+                        {new Date(item.start_date).toLocaleDateString('id-ID')} - {new Date(item.end_date).toLocaleDateString('id-ID')}
                       </td>
-                      <td className="py-4 px-4 text-center font-bold text-slate-200">
+                      <td className="py-3 px-4 text-center font-medium tabular-nums">
                         {item.total_sold_quantity} Pcs
                       </td>
-                      <td className="py-4 px-4 text-right font-black text-emerald-400 font-mono text-base">
+                      <td className="py-3 px-4 text-right font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {formatRupiah(item.total_payable_amount)}
                       </td>
-                      <td className="py-4 px-4 text-right font-black text-amber-400 font-mono text-base">
+                      <td className="py-3 px-4 text-right font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
                         {formatRupiah(item.total_store_profit)}
                       </td>
-                      <td className="py-4 px-4 text-center">
-                        <span className="px-2.5 py-1 text-xs font-black rounded-lg bg-emerald-950 text-emerald-400 border border-emerald-800">
-                          ✓ SUDAH DIBAGIKAN
-                        </span>
+                      <td className="py-3 px-4 text-center">
+                        <Badge variant="success">Selesai</Badge>
                       </td>
                     </tr>
                   ))
@@ -270,142 +239,144 @@ export default function ConsignmentsIndex({
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
 
-        {/* Modal Tambah Penitip */}
+        {/* Modal Penitip Baru */}
         <Modal
           isOpen={consignorModalOpen}
           onClose={() => setConsignorModalOpen(false)}
-          maxWidth="md"
+          title="Tambah Penitip Barang"
+          maxWidth="sm"
         >
-          <form onSubmit={handleSaveConsignor} className="space-y-4">
+          <form onSubmit={handleSaveConsignor} className="space-y-3 text-gray-900 dark:text-slate-100">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Nama Warga Penitip
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Nama Penitip
               </label>
               <input
                 type="text"
-                placeholder="Contoh: Ibu Rina (Gorengan Pak RT)"
+                placeholder="Contoh: Ibu Rina (Gorengan)"
                 value={cName}
                 onChange={(e) => setCName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className={inputClass}
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                No. Telepon / WhatsApp
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Nomor Telepon / WhatsApp
               </label>
               <input
                 type="text"
                 placeholder="081234567890"
                 value={cPhone}
                 onChange={(e) => setCPhone(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Alamat / Blok Rumah
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Alamat
               </label>
               <input
                 type="text"
                 placeholder="Contoh: Rumah No. 12 RT 04"
                 value={cAddress}
                 onChange={(e) => setCAddress(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className={inputClass}
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-3">
-              <Button variant="secondary" onClick={() => setConsignorModalOpen(false)}>
+            <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-slate-800">
+              <Button variant="secondary" size="sm" onClick={() => setConsignorModalOpen(false)}>
                 Batal
               </Button>
-              <Button variant="primary" type="submit" className="font-black">
-                Simpan Warga Penitip
+              <Button variant="primary" size="sm" type="submit">
+                Simpan Penitip
               </Button>
             </div>
           </form>
         </Modal>
 
-        {/* Modal Hitung Bagi Hasil */}
+        {/* Modal Bagi Hasil */}
         <Modal
           isOpen={settlementModalOpen}
           onClose={() => setSettlementModalOpen(false)}
+          title="Hitung Bagi Hasil Konsinyasi"
           maxWidth="md"
         >
-          <form onSubmit={handleSaveSettlement} className="space-y-4">
+          <form onSubmit={handleSaveSettlement} className="space-y-3.5 text-gray-900 dark:text-slate-100">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Pilih Warga Penitip
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Pilih Penitip
               </label>
               <select
                 value={selectedConsignorId}
                 onChange={(e) => setSelectedConsignorId(e.target.value ? parseInt(e.target.value) : '')}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className={inputClass}
                 required
               >
-                <option value="">-- Pilih Warga --</option>
+                <option value="">-- Pilih Penitip --</option>
                 {consignors.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name} ({c.products?.length || 0} varian makanan)
+                    {c.name} ({c.products?.length || 0} produk titipan)
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
                   Dari Tanggal
                 </label>
                 <input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                  className={inputClass}
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
                   Sampai Tanggal
                 </label>
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                  className={inputClass}
                   required
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
                 Catatan (Opsional)
               </label>
               <input
                 type="text"
-                placeholder="Contoh: Rekap mingguan kue onde-onde & lemper"
+                placeholder="Contoh: Rekap mingguan"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className={inputClass}
               />
             </div>
 
-            <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 text-xs text-slate-400">
-              💡 Sistem akan memindai seluruh transaksi kasir yang selesai pada rentang tanggal di atas, mengalikan porsi bagi hasil per bungkus, dan membukukan setoran hak warga.
+            <div className="bg-gray-50 dark:bg-slate-950 p-3 rounded-xl border border-gray-200 dark:border-slate-800 text-xs text-gray-600 dark:text-slate-400">
+              Sistem akan menghitung transaksi pada rentang tanggal di atas, memisahkan hak penitip dan keuntungan toko.
             </div>
 
-            <div className="flex justify-end gap-3 pt-3">
-              <Button variant="secondary" onClick={() => setSettlementModalOpen(false)}>
+            <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-slate-800">
+              <Button variant="secondary" size="sm" onClick={() => setSettlementModalOpen(false)}>
                 Batal
               </Button>
-              <Button variant="primary" type="submit" disabled={submitting} className="font-black">
-                {submitting ? 'Menghitung...' : 'Kalkulasi & Selesaikan Bagi Hasil'}
+              <Button variant="primary" size="sm" type="submit" isLoading={submitting}>
+                Hitung Bagi Hasil
               </Button>
             </div>
           </form>

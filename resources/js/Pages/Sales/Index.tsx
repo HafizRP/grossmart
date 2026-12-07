@@ -3,11 +3,14 @@ import { Head, router } from '@inertiajs/react';
 import { PosLayout } from '@/Layouts/PosLayout';
 import { Modal } from '@/Components/UI/Modal';
 import { Button } from '@/Components/UI/Button';
+import { Card, PageHeader } from '@/Components/UI/Card';
+import { Badge } from '@/Components/UI/Badge';
 import { ThermalReceipt } from '@/Components/POS/ThermalReceipt';
 import { formatRupiah, formatTanggalWaktu } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
 import { useToast } from '@/Components/UI/Toast';
 import { ReceiptData, PaymentMethod } from '@/types/pos';
+import { Search, FileText, Printer, Ban } from 'lucide-react';
 
 export interface SaleItem {
   id: number;
@@ -56,7 +59,6 @@ export const SalesIndex: React.FC<SalesIndexProps> = ({
   const [selectedSale, setSelectedSale] = useState<SaleTransaction | null>(null);
   const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
 
-  // Modal Void Transaksi
   const [voidSale, setVoidSale] = useState<SaleTransaction | null>(null);
   const [voidReason, setVoidReason] = useState<string>('');
   const [isVoiding, setIsVoiding] = useState<boolean>(false);
@@ -72,7 +74,7 @@ export const SalesIndex: React.FC<SalesIndexProps> = ({
       store_name: store?.name || 'GROSSMART TOKO KELONTONG',
       store_address: store?.address || 'Jl. Raya Desa No. 12',
       store_phone: store?.phone || '081234567890',
-      receipt_footer_text: store?.receipt_footer || 'Terima kasih atas belanjaan Anda!',
+      receipt_footer_text: store?.receipt_footer || 'Terima kasih sudah berbelanja.',
       items: s.items.map((it) => ({
         name: it.product_name,
         quantity: it.quantity,
@@ -105,21 +107,23 @@ export const SalesIndex: React.FC<SalesIndexProps> = ({
     setIsVoiding(true);
     sound.playClick();
 
-    router.post(`/sales/${voidSale.id}/void`, {
-      reason: voidReason.trim(),
-    }, {
-      onSuccess: () => {
-        setIsVoiding(false);
-        setVoidSale(null);
-        setVoidReason('');
-        toast.success(`Nota ${voidSale.invoice_number} berhasil dibatalkan`);
-      },
-      onError: () => {
-        setIsVoiding(false);
-        sound.playError();
-        toast.error('Gagal membatalkan nota');
-      },
-    });
+    router.post(
+      `/sales/${voidSale.id}/void`,
+      { reason: voidReason.trim() },
+      {
+        onSuccess: () => {
+          setIsVoiding(false);
+          setVoidSale(null);
+          setVoidReason('');
+          toast.success(`Nota ${voidSale.invoice_number} berhasil dibatalkan`);
+        },
+        onError: () => {
+          setIsVoiding(false);
+          sound.playError();
+          toast.error('Gagal membatalkan nota');
+        },
+      }
+    );
   };
 
   const filteredSales = sales.filter((s) => {
@@ -133,121 +137,112 @@ export const SalesIndex: React.FC<SalesIndexProps> = ({
   });
 
   return (
-    <PosLayout title="Riwayat Nota Penjualan - Grossmart">
-      <div className="space-y-4">
-        {/* Header & Filter */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-5 rounded-3xl border border-slate-800 shadow-xl">
-          <div>
-            <h2 className="text-2xl font-black text-white">
-              Riwayat Nota Belanja
-            </h2>
-            <p className="text-sm font-bold text-slate-400 mt-0.5">
-              Cetak ulang struk kasir, kirim nota via WhatsApp, atau batalkan nota salah pencet.
-            </p>
-          </div>
+    <PosLayout title="Riwayat Nota" scrollable>
+      <Head title="Riwayat Nota Penjualan - Grossmart" />
 
-          <div className="w-full sm:w-80">
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nomor nota / pembeli..."
-              className="w-full min-h-[48px] px-4 font-bold border-2 border-slate-700 rounded-xl focus:border-emerald-500 bg-slate-950 text-white placeholder-slate-500 focus:outline-none"
-            />
-          </div>
-        </div>
+      <div className="space-y-4 text-gray-900 dark:text-slate-100 max-w-7xl mx-auto w-full pb-4">
+        <PageHeader
+          title="Riwayat Nota Belanja"
+          description="Cetak ulang struk kasir, kirim nota via WhatsApp, atau batalkan nota yang salah input."
+          actions={
+            <div className="w-full sm:w-72 relative">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nomor nota / pembeli..."
+                className="w-full h-9 pl-9 pr-3 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 focus:outline-none focus:border-emerald-600"
+              />
+            </div>
+          }
+        />
 
-        {/* Tabel Riwayat Penjualan */}
-        <div className="bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden shadow-xl">
+        <Card padding="none" className="hidden md:block overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-950/80 text-slate-400 text-xs sm:text-sm font-black uppercase tracking-wider border-b border-slate-800">
-                  <th className="p-4">No. Nota</th>
-                  <th className="p-4">Waktu & Kasir</th>
-                  <th className="p-4">Pembeli</th>
-                  <th className="p-4">Metode</th>
-                  <th className="p-4">Total Belanja</th>
-                  <th className="p-4">Status Nota</th>
-                  <th className="p-4 text-right">Tindakan</th>
+                <tr className="bg-gray-50 dark:bg-slate-950/80 text-gray-600 dark:text-slate-400 text-xs font-semibold border-b border-gray-200 dark:border-slate-800">
+                  <th className="py-3 px-4">No. Nota</th>
+                  <th className="py-3 px-4">Waktu &amp; Kasir</th>
+                  <th className="py-3 px-4">Pembeli</th>
+                  <th className="py-3 px-4">Metode</th>
+                  <th className="py-3 px-4 text-right">Total Belanja</th>
+                  <th className="py-3 px-4 text-center">Status</th>
+                  <th className="py-3 px-4 text-right">Tindakan</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 text-sm font-bold text-slate-200">
+              <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {filteredSales.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-10 text-center text-gray-400 font-bold">
-                      Belum ada riwayat nota penjualan yang tercatat
+                    <td colSpan={7} className="py-10 text-center text-sm text-gray-500 dark:text-slate-400">
+                      Belum ada riwayat nota penjualan yang tercatat.
                     </td>
                   </tr>
                 ) : (
                   filteredSales.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="p-4 font-mono font-black text-base text-white">
+                    <tr key={s.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-4 font-semibold text-gray-900 dark:text-slate-100">
                         {s.invoice_number}
                       </td>
 
-                      <td className="p-4">
-                        <span className="block text-slate-200">{formatTanggalWaktu(s.created_at)}</span>
-                        <span className="text-xs text-slate-400 font-semibold">Kasir: {s.cashier_name}</span>
+                      <td className="py-3 px-4">
+                        <span className="block text-gray-800 dark:text-slate-200">{formatTanggalWaktu(s.created_at)}</span>
+                        <span className="text-xs text-gray-500 dark:text-slate-400">Kasir: {s.cashier_name}</span>
                       </td>
 
-                      <td className="p-4">
+                      <td className="py-3 px-4">
                         {s.customer_name ? (
-                          <span className="font-extrabold text-white">{s.customer_name}</span>
+                          <span className="font-medium text-gray-900 dark:text-slate-100">{s.customer_name}</span>
                         ) : (
-                          <span className="text-slate-500">Umum</span>
+                          <span className="text-gray-400 dark:text-slate-500">Pembeli Umum</span>
                         )}
                       </td>
 
-                      <td className="p-4">
-                        <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-slate-800 text-slate-300 border border-slate-700">
-                          {s.payment_method}
-                        </span>
+                      <td className="py-3 px-4">
+                        <Badge variant="neutral">{s.payment_method}</Badge>
                       </td>
 
-                      <td className="p-4 text-base font-black text-emerald-400">
+                      <td className="py-3 px-4 text-right font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {formatRupiah(s.total_amount)}
                       </td>
 
-                      <td className="p-4">
-                        <span
-                          className={`px-2.5 py-1 rounded-lg text-xs font-black ${
-                            s.status === 'COMPLETED'
-                              ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                              : 'bg-rose-950 text-rose-300 border border-rose-800'
-                          }`}
-                        >
-                          {s.status === 'COMPLETED' ? 'LUNAS' : 'BATAL (VOID)'}
-                        </span>
+                      <td className="py-3 px-4 text-center">
+                        <Badge variant={s.status === 'COMPLETED' ? 'success' : 'danger'}>
+                          {s.status === 'COMPLETED' ? 'Lunas' : 'Dibatalkan'}
+                        </Badge>
                       </td>
 
-                      <td className="p-4 text-right space-x-1.5 whitespace-nowrap">
-                        <button
-                          type="button"
+                      <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={() => setSelectedSale(s)}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-700 text-xs font-black cursor-pointer transition-all"
                         >
-                          📄 Rincian
-                        </button>
-                        <button
-                          type="button"
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Rincian</span>
+                        </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
                           onClick={() => handleOpenReceipt(s)}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-950 text-emerald-300 hover:bg-emerald-900 border border-emerald-800 text-xs font-black cursor-pointer transition-all"
                         >
-                          🖨️ Cetak
-                        </button>
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Cetak</span>
+                        </Button>
                         {is_owner && s.status === 'COMPLETED' && (
-                          <button
-                            type="button"
+                          <Button
+                            variant="danger"
+                            size="sm"
                             onClick={() => {
                               sound.playClick();
                               setVoidSale(s);
                               setVoidReason('');
                             }}
-                            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-950 text-rose-300 hover:bg-rose-900 border border-rose-800 text-xs font-black cursor-pointer transition-all"
                           >
-                            🚫 Batal Nota
-                          </button>
+                            <Ban className="w-3.5 h-3.5" />
+                            <span>Batal</span>
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -256,122 +251,175 @@ export const SalesIndex: React.FC<SalesIndexProps> = ({
               </tbody>
             </table>
           </div>
+        </Card>
+
+        {/* Tampilan Mobile */}
+        <div className="md:hidden space-y-2.5">
+          {filteredSales.length === 0 ? (
+            <Card className="py-8 text-center text-sm text-gray-500 dark:text-slate-400">
+              Belum ada riwayat nota penjualan yang tercatat.
+            </Card>
+          ) : (
+            filteredSales.map((s) => (
+              <Card key={s.id} padding="sm" className="space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-semibold text-sm text-gray-900 dark:text-slate-100">
+                        {s.invoice_number}
+                      </span>
+                      <Badge variant={s.status === 'COMPLETED' ? 'success' : 'danger'}>
+                        {s.status === 'COMPLETED' ? 'Lunas' : 'Dibatalkan'}
+                      </Badge>
+                    </div>
+                    <span className="text-xs text-gray-500 dark:text-slate-400 block mt-0.5">
+                      {formatTanggalWaktu(s.created_at)} &bull; Kasir: {s.cashier_name}
+                    </span>
+                  </div>
+                  <Badge variant="neutral">{s.payment_method}</Badge>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-slate-800 text-xs">
+                  <span className="text-gray-600 dark:text-slate-400 truncate">
+                    {s.customer_name || 'Pembeli Umum'}
+                  </span>
+                  <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
+                    {formatRupiah(s.total_amount)}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-2 border-t border-gray-100 dark:border-slate-800">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setSelectedSale(s)}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Rincian</span>
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => handleOpenReceipt(s)}
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Cetak</span>
+                  </Button>
+                  {is_owner && s.status === 'COMPLETED' && (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => {
+                        sound.playClick();
+                        setVoidSale(s);
+                        setVoidReason('');
+                      }}
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      <span>Batal</span>
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            ))
+          )}
         </div>
       </div>
 
-      {/* Modal Rincian Item Belanja */}
       {selectedSale && (
         <Modal
           isOpen={true}
           onClose={() => setSelectedSale(null)}
-          title={`Rincian Belanja Nota: ${selectedSale.invoice_number}`}
-          maxWidth="lg"
-          footer={
-            <div className="flex justify-between w-full">
-              <Button
-                variant="secondary"
-                size="md"
-                soundFeedback="click"
-                onClick={() => setSelectedSale(null)}
-              >
-                Tutup
-              </Button>
-              <Button
-                variant="primary"
-                size="md"
-                soundFeedback="click"
-                onClick={() => {
-                  handleOpenReceipt(selectedSale);
-                  setSelectedSale(null);
-                }}
-                className="font-black"
-              >
-                Cetak Struk Nota Ini
-              </Button>
-            </div>
-          }
+          title={`Rincian Belanja: ${selectedSale.invoice_number}`}
+          maxWidth="md"
         >
-          <div className="space-y-4">
-            <div className="divide-y divide-gray-100">
+          <div className="space-y-3 text-gray-900 dark:text-slate-100">
+            <div className="divide-y divide-gray-100 dark:divide-slate-800 text-sm">
               {selectedSale.items.map((it) => (
-                <div key={it.id} className="py-2.5 flex justify-between items-center text-sm font-bold">
+                <div key={it.id} className="py-2 flex justify-between items-center">
                   <div>
-                    <span className="text-base font-black text-gray-900 block">{it.product_name}</span>
-                    <span className="text-xs text-gray-500">
+                    <span className="font-semibold block">{it.product_name}</span>
+                    <span className="text-xs text-gray-500 dark:text-slate-400 tabular-nums">
                       {it.quantity} {it.unit} x {formatRupiah(it.unit_price)}
                     </span>
                   </div>
-                  <span className="text-base font-black text-emerald-700">
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                     {formatRupiah(it.subtotal)}
                   </span>
                 </div>
               ))}
             </div>
 
-            <div className="pt-3 border-t-2 border-gray-200 flex justify-between items-center text-lg font-black text-gray-950">
-              <span>TOTAL TRANSAKSI:</span>
-              <span className="text-2xl text-emerald-700">{formatRupiah(selectedSale.total_amount)}</span>
+            <div className="pt-3 border-t border-gray-200 dark:border-slate-800 flex justify-between items-center text-sm font-bold">
+              <span>Total Transaksi</span>
+              <span className="text-lg text-emerald-700 dark:text-emerald-400 tabular-nums">
+                {formatRupiah(selectedSale.total_amount)}
+              </span>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-slate-800">
+              <Button variant="secondary" size="sm" onClick={() => setSelectedSale(null)}>
+                Tutup
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  handleOpenReceipt(selectedSale);
+                  setSelectedSale(null);
+                }}
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Cetak Struk</span>
+              </Button>
             </div>
           </div>
         </Modal>
       )}
 
-      {/* Modal Batal Nota Belanja (Void) */}
       {voidSale && (
         <Modal
           isOpen={true}
           onClose={() => setVoidSale(null)}
-          title="Batalkan Nota Belanja (Void Transaksi)"
-          maxWidth="md"
-          footer={
-            <div className="flex justify-end gap-3 w-full">
-              <Button
-                variant="secondary"
-                size="md"
-                soundFeedback="click"
-                onClick={() => setVoidSale(null)}
-              >
-                Kembali
-              </Button>
-              <Button
-                variant="danger"
-                size="md"
-                isLoading={isVoiding}
-                soundFeedback="chime"
-                onClick={handleExecuteVoid}
-                className="font-black"
-              >
-                Batalkan Nota Permanen
-              </Button>
-            </div>
-          }
+          title="Batalkan Nota Belanja"
+          maxWidth="sm"
         >
-          <div className="space-y-4">
-            <div className="p-4 bg-rose-50 border-2 border-rose-300 rounded-2xl text-rose-900 text-sm font-bold">
-              <span className="block font-black text-base mb-1">Peringatan Pembatalan Transaksi:</span>
-              Stok barang akan dikembalikan ke inventaris toko dan uang penjualan sebesar{' '}
-              <strong>{formatRupiah(voidSale.total_amount)}</strong> akan dibatalkan dari laporan kasir.
+          <div className="space-y-3 text-gray-900 dark:text-slate-100">
+            <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-rose-800 dark:text-rose-300 text-xs">
+              <span className="font-semibold block mb-0.5">Konfirmasi Pembatalan</span>
+              Stok barang akan dikembalikan ke toko dan penjualan sebesar{' '}
+              <strong className="tabular-nums">{formatRupiah(voidSale.total_amount)}</strong> akan dibatalkan.
             </div>
 
             <div>
-              <label htmlFor="void-reason-input" className="block text-sm font-black text-gray-900 mb-1">
-                Alasan Pembatalan Nota (Wajib):
+              <label htmlFor="void-reason-input" className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Alasan Pembatalan (Wajib)
               </label>
               <textarea
                 id="void-reason-input"
                 rows={3}
                 value={voidReason}
                 onChange={(e) => setVoidReason(e.target.value)}
-                placeholder="Contoh: Pembeli keliru memilih varian susu dan transaksi dibatalkan..."
-                className="w-full p-3 font-bold border-2 border-gray-300 rounded-xl focus:border-rose-600"
+                placeholder="Contoh: Pembeli keliru memilih varian barang..."
+                className="w-full bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg p-2.5 text-sm text-gray-900 dark:text-slate-100 placeholder-gray-400 focus:outline-none focus:border-rose-500"
                 autoFocus
               />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-slate-800">
+              <Button variant="secondary" size="sm" onClick={() => setVoidSale(null)}>
+                Kembali
+              </Button>
+              <Button variant="danger" size="sm" isLoading={isVoiding} onClick={handleExecuteVoid}>
+                Batalkan Nota
+              </Button>
             </div>
           </div>
         </Modal>
       )}
 
-      {/* Modal Preview Struk */}
       {receiptData && (
         <ThermalReceipt
           isOpen={true}

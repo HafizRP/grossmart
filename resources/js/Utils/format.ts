@@ -31,7 +31,7 @@ export interface CashDenominationBreakdown {
 }
 
 /**
- * Hitung rincian lembaran/koin fisik kembalian untuk panduan kasir lansia
+ * Hitung rincian lembaran/koin fisik kembalian untuk panduan kasir
  */
 export function calculateChangeBreakdown(changeAmount: number): CashDenominationBreakdown[] {
   let remaining = Math.max(0, Math.round(Number(changeAmount) || 0));

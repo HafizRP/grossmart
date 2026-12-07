@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@/Components/UI/Button';
+import { Card } from '@/Components/UI/Card';
 import { DenominationCalculatorModal, DenominationCounts } from '@/Components/POS/DenominationCalculatorModal';
-import { formatRupiah } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
 import { ToastProvider } from '@/Components/UI/Toast';
+import { Calculator, ArrowRight, User, Store } from 'lucide-react';
+import { ThemeToggle } from '@/Components/UI/ThemeToggle';
 
 export interface ShiftOpenProps {
   cashier?: {
@@ -44,37 +46,38 @@ export const ShiftOpen: React.FC<ShiftOpenProps> = ({ cashier, cashierName }) =>
         setIsSubmitting(false);
         sound.playError();
       },
-      onFinish: () => {
-        setIsSubmitting(false);
-      },
+      onFinish: () => setIsSubmitting(false),
     });
   };
 
   return (
     <ToastProvider>
-      <Head title="Buka Kasir Baru - Grossmart" />
+      <Head title="Buka Shift Kasir - Grossmart" />
 
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
-        <div className="max-w-xl w-full bg-white rounded-3xl border-4 border-slate-700 shadow-2xl p-6 sm:p-8 space-y-6">
-          {/* Header Buka Shift */}
+      <div className="min-h-screen bg-gray-50 dark:bg-slate-950 text-gray-900 dark:text-slate-100 flex flex-col items-center justify-center p-4 relative">
+        <div className="absolute top-4 right-4 sm:top-6 sm:right-6">
+          <ThemeToggle />
+        </div>
+
+        <Card className="max-w-md w-full p-6 sm:p-7 space-y-5">
           <div className="text-center space-y-2">
-            <div className="w-16 h-16 bg-emerald-100 text-emerald-800 rounded-2xl flex items-center justify-center mx-auto shadow-inner text-3xl">
-              💵
+            <div className="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center mx-auto">
+              <Store className="w-5 h-5" />
             </div>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-950 tracking-tight">
-              Buka Shift Kasir Baru
-            </h2>
-            <p className="text-sm sm:text-base font-bold text-slate-600">
-              Selamat bertugas, <strong className="text-slate-900">{displayName}</strong>! Silakan hitung dan masukkan uang modal receh awal di laci kasir.
-            </p>
+            <h1 className="text-xl font-bold text-gray-900 dark:text-slate-100">
+              Buka Shift Kasir
+            </h1>
+            <div className="inline-flex items-center gap-1.5 text-sm text-gray-600 dark:text-slate-400">
+              <User className="w-4 h-4 text-emerald-600" />
+              <span>Petugas: <strong className="text-gray-900 dark:text-slate-200">{displayName}</strong></span>
+            </div>
           </div>
 
-          <form onSubmit={handleOpenShift} className="space-y-5">
-            {/* Input Nominal Modal Awal */}
+          <form onSubmit={handleOpenShift} className="space-y-4">
             <div>
-              <div className="flex items-center justify-between mb-2">
-                <label htmlFor="starting-cash-input" className="block text-sm font-black text-slate-900 uppercase tracking-wider">
-                  Modal Awal Kas Laci:
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="starting-cash-input" className="text-sm font-medium text-gray-700 dark:text-slate-300">
+                  Modal Awal di Laci
                 </label>
 
                 <button
@@ -83,14 +86,15 @@ export const ShiftOpen: React.FC<ShiftOpenProps> = ({ cashier, cashierName }) =>
                     sound.playClick();
                     setIsCalculatorOpen(true);
                   }}
-                  className="text-xs font-black text-emerald-800 hover:text-emerald-950 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
+                  className="text-xs font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 flex items-center gap-1 cursor-pointer"
                 >
-                  <span>🧮</span> Hitung Fisik Lembaran
+                  <Calculator className="w-3.5 h-3.5" />
+                  <span>Hitung Pecahan</span>
                 </button>
               </div>
 
               <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-2xl font-black text-slate-400 select-none">
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-sm font-medium text-gray-500 select-none">
                   Rp
                 </span>
                 <input
@@ -101,12 +105,11 @@ export const ShiftOpen: React.FC<ShiftOpenProps> = ({ cashier, cashierName }) =>
                   value={startingCash || ''}
                   onChange={(e) => setStartingCash(Math.max(0, parseInt(e.target.value, 10) || 0))}
                   placeholder="0"
-                  className="w-full min-h-[64px] pl-14 pr-4 text-3xl font-black text-slate-950 border-3 border-slate-300 rounded-2xl focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 tabular-nums"
+                  className="w-full h-12 pl-10 pr-3.5 text-xl font-bold bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 tabular-nums"
                 />
               </div>
 
-              {/* Tombol Cepat Pilihan Modal Umum Warung */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2.5">
+              <div className="grid grid-cols-4 gap-2 mt-2">
                 {modalPresets.map((preset) => (
                   <button
                     key={preset}
@@ -115,65 +118,53 @@ export const ShiftOpen: React.FC<ShiftOpenProps> = ({ cashier, cashierName }) =>
                       sound.playClick();
                       setStartingCash(preset);
                     }}
-                    className={`min-h-[46px] px-2 py-1.5 rounded-xl text-xs font-black border-2 transition-all cursor-pointer ${
+                    className={`py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
                       startingCash === preset
-                        ? 'bg-emerald-600 text-white border-emerald-700 shadow-md ring-2 ring-emerald-300'
-                        : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+                        ? 'bg-emerald-50 border-emerald-500 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    {formatRupiah(preset)}
+                    Rp {(preset / 1000).toLocaleString('id-ID')}.000
                   </button>
                 ))}
               </div>
-
-              {Object.keys(denominationCounts).length > 0 && (
-                <p className="text-xs font-extrabold text-emerald-700 mt-2 flex items-center gap-1">
-                  ✓ Rincian pecahan uang laci tersimpan ({Object.values(denominationCounts).reduce((a, b) => a + b, 0)} keping/lembar)
-                </p>
-              )}
             </div>
 
-            {/* Catatan Buka Shift */}
             <div>
-              <label htmlFor="notes-input" className="block text-xs font-black uppercase text-slate-700 tracking-wider mb-1.5">
-                Catatan Awal Shift (Opsional):
+              <label htmlFor="shift-notes" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">
+                Catatan (Opsional)
               </label>
               <textarea
-                id="notes-input"
+                id="shift-notes"
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Contoh: Pecahan Rp 2.000 sebanyak 25 lembar, dll."
-                className="w-full p-3 text-sm font-bold border-2 border-slate-300 rounded-xl focus:border-emerald-600"
+                placeholder="Contoh: Uang kembalian kecil sudah disiapkan"
+                className="w-full text-sm bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg p-2.5 text-gray-900 dark:text-slate-100 placeholder-gray-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
               />
             </div>
 
-            {/* Tombol Submit Buka Shift Jumbo */}
-            <div className="pt-2">
-              <Button
-                type="submit"
-                variant="primary"
-                size="xl"
-                fullWidth
-                isLoading={isSubmitting}
-                soundFeedback="chime"
-                className="min-h-[64px] text-xl font-black uppercase tracking-wider rounded-2xl shadow-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500"
-              >
-                MULAI SHIFT & BUKA KASIR ➔
-              </Button>
-            </div>
+            <Button
+              type="submit"
+              variant="primary"
+              size="xl"
+              fullWidth
+              isLoading={isSubmitting}
+            >
+              <span>Mulai Shift &amp; Buka Kasir</span>
+              <ArrowRight className="w-4 h-4" />
+            </Button>
           </form>
-        </div>
+        </Card>
 
-        {/* Modal Hitung Uang Fisik Lembar / Koin */}
         <DenominationCalculatorModal
           isOpen={isCalculatorOpen}
-          onClose={() => setIsCalculatorOpen(false)}
           initialCounts={denominationCounts}
-          title="Hitung Uang Modal Awal Kasir"
+          onClose={() => setIsCalculatorOpen(false)}
           onApply={(total, counts) => {
             setStartingCash(total);
             setDenominationCounts(counts);
+            setIsCalculatorOpen(false);
           }}
         />
       </div>

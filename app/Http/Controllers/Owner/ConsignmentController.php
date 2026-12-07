@@ -24,11 +24,12 @@ class ConsignmentController extends Controller
     {
         $settlements = ConsignmentSettlement::with(['consignor', 'items.product', 'creator'])
             ->latest('id')
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         $consignors = Consignor::with(['products' => function ($q) {
             $q->where('product_type', 'CONSIGNMENT')->where('is_active', true);
-        }])->where('is_active', true)->get();
+        }])->where('is_active', true)->orderBy('name')->get();
 
         $activeConsignorsCount = Consignor::where('is_active', true)->count();
         $consignmentProductsCount = Product::where('product_type', 'CONSIGNMENT')->where('is_active', true)->count();
@@ -48,7 +49,7 @@ class ConsignmentController extends Controller
     }
 
     /**
-     * Tambah Data Penitip Baru (Warga Pembuat Makanan)
+     * Tambah Data Penitip Baru (Warga Pembuat Makanan) (01.8)
      */
     public function storeConsignor(Request $request)
     {
@@ -65,11 +66,55 @@ class ConsignmentController extends Controller
             'is_active' => true,
         ]);
 
+        AuditLog::log('CREATE', 'Consignor', $consignor->id, null, ['name' => $consignor->name]);
+
         return redirect()->back()->with('success', "Data warga penitip {$consignor->name} berhasil disimpan.");
     }
 
     /**
-     * Rekonsiliasi Bagi Hasil Titipan (Settlement)
+     * Perbarui Data Penitip (01.8)
+     */
+    public function updateConsignor(Request $request, $id)
+    {
+        $consignor = Consignor::findOrFail($id);
+
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'phone' => 'nullable|string|max:50',
+            'address' => 'nullable|string|max:255',
+        ]);
+
+        $old = $consignor->only(['name', 'phone', 'address']);
+        $consignor->update($validated);
+
+        AuditLog::log('UPDATE', 'Consignor', $consignor->id, $old, $validated);
+
+        return redirect()->back()->with('success', "Data penitip {$consignor->name} berhasil diperbarui.");
+    }
+
+    /**
+     * Hapus Data Penitip (01.8)
+     */
+    public function destroyConsignor($id)
+    {
+        $consignor = Consignor::findOrFail($id);
+
+        if (Product::where('consignor_id', $consignor->id)->where('is_active', true)->exists()) {
+            return redirect()->back()->withErrors([
+                'message' => 'Penitip tidak dapat dihapus karena masih memiliki produk titipan aktif.',
+            ]);
+        }
+
+        $name = $consignor->name;
+        $consignor->delete();
+
+        AuditLog::log('DELETE', 'Consignor', $id, ['name' => $name], null);
+
+        return redirect()->back()->with('success', "Data penitip {$name} berhasil dihapus.");
+    }
+
+    /**
+     * Rekonsiliasi Bagi Hasil Titipan (Settlement) — anti double-pay overlap (04.6)
      */
     public function storeSettlement(Request $request)
     {
@@ -90,13 +135,15 @@ class ConsignmentController extends Controller
                 return redirect()->back()->withErrors(['consignor_id' => 'Warga ini belum memiliki produk titipan terdaftar.']);
             }
 
-            // Hitung penjualan riil dalam rentang tanggal
+            // 04.6: hanya ambil SaleItem yang belum pernah direkonsiliasi (consignment_settlement_id IS NULL)
             $saleItems = SaleItem::whereIn('product_id', $consignorProductIds)
+                ->whereNull('consignment_settlement_id')
                 ->whereHas('sale', function ($q) use ($request) {
                     $q->where('status', 'COMPLETED')
                         ->whereDate('created_at', '>=', $request->start_date)
                         ->whereDate('created_at', '<=', $request->end_date);
                 })
+                ->lockForUpdate()
                 ->get();
 
             $grouped = $saleItems->groupBy('product_id');
@@ -113,8 +160,8 @@ class ConsignmentController extends Controller
                 if ($soldQty > 0) {
                     $splitPrice = (int) ($product->consignor_split_price ?? $product->cost_price);
                     $sellingPrice = (int) $product->selling_price;
-                    $payable = (int) ($soldQty * $splitPrice);
-                    $profit = (int) ($soldQty * ($sellingPrice - $splitPrice));
+                    $payable = (int) round($soldQty * $splitPrice);
+                    $profit = (int) round($soldQty * ($sellingPrice - $splitPrice));
 
                     $totalSoldQty += $soldQty;
                     $totalPayable += $payable;
@@ -133,7 +180,7 @@ class ConsignmentController extends Controller
 
             if (empty($preparedItems)) {
                 return redirect()->back()->withErrors([
-                    'consignor_id' => 'Tidak ditemukan penjualan produk titipan pada rentang tanggal tersebut.',
+                    'consignor_id' => 'Tidak ditemukan penjualan produk titipan yang belum direkonsiliasi pada rentang tanggal tersebut.',
                 ]);
             }
 
@@ -158,10 +205,15 @@ class ConsignmentController extends Controller
                 ConsignmentSettlementItem::create($pItem);
             }
 
+            // Tandai seluruh SaleItem yang sudah dibayar agar tidak terhitung ulang jika rentang tanggal tumpang tindih
+            SaleItem::whereIn('id', $saleItems->pluck('id')->all())
+                ->update(['consignment_settlement_id' => $settlement->id]);
+
             AuditLog::log('SETTLEMENT', 'ConsignmentSettlement', $settlement->id, null, [
                 'number' => $settlementNumber,
                 'consignor' => $consignor->name,
                 'total_payable' => $totalPayable,
+                'settled_items' => $saleItems->count(),
             ]);
 
             return redirect()->back()->with('success', "Bagi hasil {$settlementNumber} berhasil dibukukan: Rp ".number_format($totalPayable, 0, ',', '.')." untuk {$consignor->name}.");

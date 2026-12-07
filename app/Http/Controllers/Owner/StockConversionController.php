@@ -7,7 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Product;
 use App\Models\Sequence;
 use App\Models\StockConversion;
-use App\Models\StockMutation;
+use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -33,7 +33,7 @@ class StockConversionController extends Controller
     }
 
     /**
-     * Eksekusi Pecah Satuan Atomik
+     * Eksekusi Pecah Satuan Atomik via StockService
      */
     public function store(Request $request)
     {
@@ -53,7 +53,7 @@ class StockConversionController extends Controller
 
             $sourceQty = (float) $request->source_quantity;
             $ratio = (float) $request->conversion_ratio;
-            $targetQty = (float) ($sourceQty * $ratio);
+            $targetQty = round($sourceQty * $ratio, 2);
 
             if ($sourceProduct->current_stock < $sourceQty) {
                 return redirect()->back()->withErrors([
@@ -74,39 +74,24 @@ class StockConversionController extends Controller
                 'created_by' => $user->id,
             ]);
 
-            // 1. Kurangi stok produk asal
-            $srcBefore = $sourceProduct->current_stock;
-            $sourceProduct->decrement('current_stock', $sourceQty);
-            $srcAfter = $sourceProduct->current_stock;
+            StockService::adjust(
+                $sourceProduct,
+                -$sourceQty,
+                'CONVERSION_OUT',
+                $convNumber,
+                $user,
+                "Pecah satuan ke {$targetProduct->name} ({$targetQty} {$targetProduct->unit})",
+                'source_quantity'
+            );
 
-            StockMutation::create([
-                'product_id' => $sourceProduct->id,
-                'type' => 'CONVERSION_OUT',
-                'quantity_change' => -$sourceQty,
-                'stock_before' => $srcBefore,
-                'stock_after' => $srcAfter,
-                'reference_number' => $convNumber,
-                'note' => "Pecah satuan ke {$targetProduct->name} ({$targetQty} {$targetProduct->unit})",
-                'created_by' => $user->id,
-                'created_at' => now(),
-            ]);
-
-            // 2. Tambah stok produk tujuan
-            $tgtBefore = $targetProduct->current_stock;
-            $targetProduct->increment('current_stock', $targetQty);
-            $tgtAfter = $targetProduct->current_stock;
-
-            StockMutation::create([
-                'product_id' => $targetProduct->id,
-                'type' => 'CONVERSION_IN',
-                'quantity_change' => $targetQty,
-                'stock_before' => $tgtBefore,
-                'stock_after' => $tgtAfter,
-                'reference_number' => $convNumber,
-                'note' => "Konversi masuk dari {$sourceProduct->name} ({$sourceQty} {$sourceProduct->unit})",
-                'created_by' => $user->id,
-                'created_at' => now(),
-            ]);
+            StockService::adjust(
+                $targetProduct,
+                $targetQty,
+                'CONVERSION_IN',
+                $convNumber,
+                $user,
+                "Konversi masuk dari {$sourceProduct->name} ({$sourceQty} {$sourceProduct->unit})"
+            );
 
             AuditLog::log('CREATE', 'StockConversion', $conversion->id, null, [
                 'conversion_number' => $convNumber,

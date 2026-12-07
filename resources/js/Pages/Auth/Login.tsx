@@ -1,9 +1,11 @@
-import React, { FormEventHandler } from 'react';
+import { FormEventHandler } from 'react';
 import { Head, useForm } from '@inertiajs/react';
+import GuestLayout from '@/Layouts/GuestLayout';
 import { Button } from '@/Components/UI/Button';
 import { Input } from '@/Components/UI/Input';
 import { sound } from '@/Utils/sound';
 import { ToastProvider } from '@/Components/UI/Toast';
+import { LogIn } from 'lucide-react';
 
 export interface LoginProps {
   status?: string;
@@ -25,7 +27,7 @@ export default function Login({ status }: LoginProps) {
     });
   };
 
-  const fillQuickAccount = (user: string, pass: string) => {
+  const fillAccount = (user: string, pass: string) => {
     sound.playClick();
     setData({
       ...data,
@@ -36,104 +38,103 @@ export default function Login({ status }: LoginProps) {
 
   return (
     <ToastProvider>
-      <Head title="Masuk Akun - Grossmart Toko Kelontong" />
+      <GuestLayout>
+        <Head title="Masuk - Grossmart" />
 
-      <div className="min-h-screen bg-gray-100 flex flex-col justify-center items-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl border-4 border-gray-200 shadow-2xl p-6 sm:p-8 space-y-6">
-          {/* Logo & Judul Jumbo */}
-          <div className="text-center space-y-2">
-            <div className="w-16 h-16 rounded-2xl bg-emerald-600 text-white font-black text-3xl flex items-center justify-center mx-auto shadow-md">
-              G
-            </div>
-            <h1 className="text-3xl font-black text-gray-950 tracking-tight">
-              GROSSMART
+        <div className="space-y-4">
+          <div>
+            <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">
+              Masuk ke Akun
             </h1>
-            <p className="text-base font-bold text-gray-600">
-              Aplikasi Kasir & Toko Kelontong Mandiri
+            <p className="text-sm text-gray-500 dark:text-slate-400 mt-0.5">
+              Masukkan username dan kata sandi untuk mulai menggunakan aplikasi.
             </p>
           </div>
 
           {status && (
-            <div className="p-4 bg-emerald-50 border-2 border-emerald-400 rounded-2xl text-emerald-900 font-bold text-center">
+            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-lg text-emerald-700 dark:text-emerald-300 text-sm">
               {status}
             </div>
           )}
 
-          {/* Form Login */}
-          <form onSubmit={submit} className="space-y-4">
+          <form onSubmit={submit} className="space-y-3">
             <Input
-              label="Nama Pengguna (Username):"
+              label="Username"
               type="text"
               value={data.username}
               onChange={(e) => setData('username', e.target.value)}
               error={errors.username}
-              placeholder="Contoh: owner atau kasir1"
+              placeholder="Contoh: kasir1 atau owner"
               autoFocus
               autoComplete="username"
             />
 
             <Input
-              label="Kata Sandi (Password):"
+              label="Kata Sandi"
               type="password"
               value={data.password}
               onChange={(e) => setData('password', e.target.value)}
               error={errors.password}
-              placeholder="Masukkan kata sandi..."
+              placeholder="Masukkan kata sandi"
               autoComplete="current-password"
             />
 
-            <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-3 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  name="remember"
-                  checked={data.remember}
-                  onChange={(e) => setData('remember', e.target.checked)}
-                  className="w-6 h-6 rounded-lg text-emerald-600 border-2 border-gray-300 focus:ring-emerald-500"
-                />
-                <span className="text-base font-bold text-gray-700">Ingat Saya di Perangkat Ini</span>
-              </label>
-            </div>
+            <label className="flex items-center gap-2 cursor-pointer select-none pt-0.5">
+              <input
+                type="checkbox"
+                name="remember"
+                checked={data.remember}
+                onChange={(e) => setData('remember', e.target.checked)}
+                className="w-4 h-4 rounded text-emerald-600 border-gray-300 dark:border-slate-700 dark:bg-slate-900 focus:ring-emerald-500"
+              />
+              <span className="text-sm text-gray-600 dark:text-slate-300">
+                Ingat akun di perangkat ini
+              </span>
+            </label>
 
             <Button
               type="submit"
               variant="primary"
-              size="xl"
+              size="lg"
               fullWidth
               isLoading={processing}
-              soundFeedback="chime"
-              className="text-2xl font-black shadow-xl mt-4"
+              icon={<LogIn className="w-4 h-4" />}
+              className="mt-2"
             >
-              MASUK KE SISTEM
+              Masuk
             </Button>
           </form>
 
-          {/* Tombol Cepat Pengisian Akun (Demo Ramah Lansia) */}
-          <div className="pt-4 border-t-2 border-gray-100 space-y-3">
-            <span className="block text-center text-xs uppercase font-black text-gray-400 tracking-wider">
-              Tombol Cepat Masuk Akun (Uji Coba Toko):
-            </span>
-
-            <div className="grid grid-cols-2 gap-2">
+          <details className="pt-3 border-t border-gray-200 dark:border-slate-800 text-xs text-gray-500 dark:text-slate-400">
+            <summary className="cursor-pointer hover:text-gray-800 dark:hover:text-slate-200 select-none">
+              Gunakan akun demo untuk uji coba
+            </summary>
+            <div className="grid grid-cols-3 gap-2 mt-2.5">
               <button
                 type="button"
-                onClick={() => fillQuickAccount('owner', 'password')}
-                className="p-3 bg-gray-50 hover:bg-emerald-50 hover:text-emerald-800 text-gray-800 rounded-2xl border-2 border-gray-300 font-black text-sm text-center transition-colors cursor-pointer"
+                onClick={() => fillAccount('cashier1', 'password')}
+                className="py-2 px-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 font-medium cursor-pointer"
               >
-                Isi Akun Pemilik
+                Kasir 1
               </button>
-
               <button
                 type="button"
-                onClick={() => fillQuickAccount('cashier1', 'password')}
-                className="p-3 bg-gray-50 hover:bg-blue-50 hover:text-blue-800 text-gray-800 rounded-2xl border-2 border-gray-300 font-black text-sm text-center transition-colors cursor-pointer"
+                onClick={() => fillAccount('cashier2', 'password')}
+                className="py-2 px-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 font-medium cursor-pointer"
               >
-                Isi Akun Kasir 1
+                Kasir 2
+              </button>
+              <button
+                type="button"
+                onClick={() => fillAccount('owner', 'password')}
+                className="py-2 px-2 rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 font-medium cursor-pointer"
+              >
+                Pemilik
               </button>
             </div>
-          </div>
+          </details>
         </div>
-      </div>
+      </GuestLayout>
     </ToastProvider>
   );
 }

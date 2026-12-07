@@ -1,8 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import { Modal } from '@/Components/UI/Modal';
 import { Button } from '@/Components/UI/Button';
+import { Badge } from '@/Components/UI/Badge';
 import { formatRupiah } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
+import { RotateCcw, Check, Plus, Minus } from 'lucide-react';
 
 export interface DenominationItem {
   id: string;
@@ -40,7 +42,7 @@ export const DenominationCalculatorModal: React.FC<DenominationCalculatorModalPr
   onClose,
   onApply,
   initialCounts = {},
-  title = 'Kalkulator Hitung Uang Lembar & Koin',
+  title = 'Hitung Pecahan Uang',
 }) => {
   const [counts, setCounts] = useState<DenominationCounts>(initialCounts);
 
@@ -84,53 +86,41 @@ export const DenominationCalculatorModal: React.FC<DenominationCalculatorModalPr
       title={title}
       maxWidth="xl"
       footer={
-        <div className="flex flex-col sm:flex-row items-center justify-between w-full gap-4">
+        <div className="flex flex-col sm:flex-row items-center justify-between w-full gap-2.5">
           <Button
-            variant="danger"
-            size="lg"
+            variant="ghost"
+            size="sm"
             soundFeedback="click"
             onClick={handleReset}
-            className="w-full sm:w-auto"
+            className="text-rose-600 dark:text-rose-400 w-full sm:w-auto"
           >
-            Nolkan Semua (Reset)
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Ulangi Hitungan</span>
           </Button>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            <Button
-              variant="secondary"
-              size="lg"
-              soundFeedback="click"
-              onClick={onClose}
-              className="w-full sm:w-auto"
-            >
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <Button variant="secondary" size="sm" onClick={onClose}>
               Batal
             </Button>
-            <Button
-              variant="primary"
-              size="lg"
-              soundFeedback="chime"
-              onClick={handleSaveAndApply}
-              className="w-full sm:w-auto text-lg sm:text-xl font-black"
-            >
-              Pakai Total ({formatRupiah(grandTotal)})
+            <Button variant="primary" size="sm" onClick={handleSaveAndApply}>
+              <Check className="w-3.5 h-3.5" />
+              <span>Gunakan ({formatRupiah(grandTotal)})</span>
             </Button>
           </div>
         </div>
       }
     >
-      <div className="space-y-6">
-        {/* Banner Grand Total Jumbo */}
-        <div className="bg-emerald-50 border-4 border-emerald-600 rounded-3xl p-5 text-center shadow-inner">
-          <span className="block text-base sm:text-lg font-black text-emerald-900 uppercase tracking-wider">
-            Total Hitungan Uang Fisik di Laci:
+      <div className="space-y-4">
+        <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl p-4 text-center">
+          <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300 block">
+            Total Uang Terhitung
           </span>
-          <span className="block text-3xl sm:text-5xl font-black text-emerald-700 mt-1">
+          <span className="text-2xl sm:text-3xl font-bold text-emerald-700 dark:text-emerald-400 mt-1 block tabular-nums">
             {formatRupiah(grandTotal)}
           </span>
         </div>
 
-        {/* Tabel Pecahan Uang */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[55vh] overflow-y-auto pr-1">
           {denominations.map((item) => {
             const count = counts[item.id] || 0;
             const subtotal = count * item.nominal;
@@ -138,68 +128,49 @@ export const DenominationCalculatorModal: React.FC<DenominationCalculatorModalPr
             return (
               <div
                 key={item.id}
-                className="flex items-center justify-between p-3.5 bg-gray-50 rounded-2xl border-2 border-gray-200 hover:border-emerald-300 transition-colors"
+                className="flex items-center justify-between p-2.5 bg-gray-50 dark:bg-slate-950 rounded-xl border border-gray-200 dark:border-slate-800"
               >
-                <div className="flex-1 pr-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-2 py-0.5 text-xs font-black rounded-md ${
-                        item.type === 'lembar'
-                          ? 'bg-blue-100 text-blue-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {item.type === 'lembar' ? 'LEMBAR' : 'KOIN'}
-                    </span>
-                    <span className="text-lg font-black text-gray-900">
+                <div className="min-w-0 flex-1 pr-2">
+                  <div className="flex items-center gap-1.5">
+                    <Badge variant={item.type === 'lembar' ? 'info' : 'warning'}>
+                      {item.type}
+                    </Badge>
+                    <span className="text-xs font-semibold text-gray-900 dark:text-slate-100">
                       {item.label}
                     </span>
                   </div>
-                  <div className="text-base font-extrabold text-emerald-700 mt-0.5">
-                    Subtotal: {formatRupiah(subtotal)}
-                  </div>
+
+                  <span className="text-xs text-gray-500 dark:text-slate-400 block mt-0.5 tabular-nums">
+                    = {formatRupiah(subtotal)}
+                  </span>
                 </div>
 
-                {/* Stepper Kontrol Jumbo */}
-                <div className="flex items-center gap-1.5 flex-shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleCountChange(item.id, -1)}
-                    disabled={count <= 0}
-                    className="
-                      w-12 h-12 rounded-xl bg-gray-200 hover:bg-gray-300 active:bg-gray-400
-                      text-gray-900 text-2xl font-black flex items-center justify-center
-                      disabled:opacity-40 disabled:cursor-not-allowed touch-manipulation cursor-pointer
-                    "
-                    aria-label={`Kurang satu ${item.label}`}
+                    className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 flex items-center justify-center cursor-pointer"
+                    aria-label="Kurangi"
                   >
-                    -
+                    <Minus className="w-3.5 h-3.5" />
                   </button>
 
                   <input
                     type="number"
                     min="0"
-                    value={count === 0 ? '' : count}
+                    value={count || ''}
                     placeholder="0"
                     onChange={(e) => handleDirectInput(item.id, e.target.value)}
-                    className="
-                      w-16 h-12 text-center text-xl font-black text-gray-950 bg-white
-                      border-2 border-gray-400 rounded-xl focus:border-emerald-600 focus:ring-2 focus:ring-emerald-200
-                      [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none
-                    "
+                    className="w-14 h-7 text-center text-xs font-semibold bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-md text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none"
                   />
 
                   <button
                     type="button"
                     onClick={() => handleCountChange(item.id, 1)}
-                    className="
-                      w-12 h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800
-                      text-white text-2xl font-black flex items-center justify-center
-                      touch-manipulation cursor-pointer
-                    "
-                    aria-label={`Tambah satu ${item.label}`}
+                    className="w-7 h-7 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center cursor-pointer"
+                    aria-label="Tambah"
                   >
-                    +
+                    <Plus className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>

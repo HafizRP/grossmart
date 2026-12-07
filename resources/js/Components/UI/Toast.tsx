@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { sound } from '@/Utils/sound';
+import { CheckCircle2, AlertOctagon, AlertTriangle, Info, X } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -31,7 +32,6 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const id = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const newToast: ToastMessage = { id, type, message, duration };
 
-    // Umpan Balik Suara Sesuai Jenis Notifikasi
     if (type === 'success') sound.playChime();
     else if (type === 'error') sound.playError();
     else sound.playBeep();
@@ -53,76 +53,52 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={{ showToast, success, error, warning, info }}>
       {children}
-      {/* Toast Container di Pojok Kanan Atas / Atas Tengah di Mobile */}
-      <div className="fixed top-5 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 flex flex-col gap-3 pointer-events-none">
+      <div className="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none">
         {toasts.map((toast) => {
-          const typeConfig: Record<ToastType, { bg: string; border: string; text: string; icon: React.ReactNode }> = {
+          const typeConfig: Record<ToastType, { border: string; icon: React.ReactNode }> = {
             success: {
-              bg: 'bg-emerald-50',
-              border: 'border-emerald-600',
-              text: 'text-emerald-950',
-              icon: (
-                <svg className="w-8 h-8 text-emerald-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-              ),
+              border: 'border-emerald-200 dark:border-emerald-800',
+              icon: <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />,
             },
             error: {
-              bg: 'bg-rose-50',
-              border: 'border-rose-600',
-              text: 'text-rose-950',
-              icon: (
-                <svg className="w-8 h-8 text-rose-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              ),
+              border: 'border-rose-200 dark:border-rose-800',
+              icon: <AlertOctagon className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0" />,
             },
             warning: {
-              bg: 'bg-amber-50',
-              border: 'border-amber-500',
-              text: 'text-amber-950',
-              icon: (
-                <svg className="w-8 h-8 text-amber-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-              ),
+              border: 'border-amber-200 dark:border-amber-800',
+              icon: <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />,
             },
             info: {
-              bg: 'bg-blue-50',
-              border: 'border-blue-600',
-              text: 'text-blue-950',
-              icon: (
-                <svg className="w-8 h-8 text-blue-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              ),
+              border: 'border-sky-200 dark:border-sky-800',
+              icon: <Info className="w-5 h-5 text-sky-600 dark:text-sky-400 shrink-0" />,
             },
           };
 
-          const cur = typeConfig[toast.type];
+          const config = typeConfig[toast.type] || typeConfig.info;
 
           return (
             <div
               key={toast.id}
               role="alert"
-              className={`
-                pointer-events-auto flex items-start gap-3 p-4 rounded-2xl border-4 shadow-xl
-                ${cur.bg} ${cur.border} ${cur.text} select-none
-              `}
+              className={`pointer-events-auto flex items-center justify-between p-3.5 rounded-xl border bg-white dark:bg-slate-900 shadow-lg ${config.border}`}
             >
-              {cur.icon}
-              <div className="flex-1 text-base sm:text-lg font-bold leading-snug">
-                {toast.message}
+              <div className="flex items-center gap-3 pr-2 min-w-0">
+                {config.icon}
+                <p className="text-sm font-medium text-gray-800 dark:text-slate-100 leading-snug break-words">
+                  {toast.message}
+                </p>
               </div>
+
               <button
                 type="button"
-                onClick={() => removeToast(toast.id)}
-                className="p-1 rounded-xl text-gray-500 hover:text-gray-900 hover:bg-black/5"
+                onClick={() => {
+                  sound.playClick();
+                  removeToast(toast.id);
+                }}
+                className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
                 aria-label="Tutup Notifikasi"
               >
-                <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <X className="w-4 h-4" />
               </button>
             </div>
           );
@@ -135,7 +111,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 export const useToast = (): ToastContextType => {
   const context = useContext(ToastContext);
   if (!context) {
-    throw new Error('useToast harus digunakan di dalam ToastProvider');
+    throw new Error('useToast must be used within a ToastProvider');
   }
   return context;
 };
+
+export default ToastProvider;

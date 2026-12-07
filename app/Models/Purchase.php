@@ -17,6 +17,8 @@ class Purchase extends Model
         'paid_amount',
         'remaining_balance',
         'status',
+        'payment_source',
+        'shift_id',
         'notes',
         'created_by',
     ];

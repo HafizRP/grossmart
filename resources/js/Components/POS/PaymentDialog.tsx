@@ -1,16 +1,27 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Modal } from '@/Components/UI/Modal';
 import { Button } from '@/Components/UI/Button';
-import { QuickCashButtons } from '@/Components/POS/QuickCashButtons';
+import { Badge } from '@/Components/UI/Badge';
 import { Customer, PaymentData, PaymentMethod } from '@/types/pos';
 import { formatRupiah, calculateChangeBreakdown } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
+import {
+  Banknote,
+  QrCode,
+  BookOpen,
+  Split,
+  Printer,
+  Coins,
+  AlertCircle,
+  Delete,
+} from 'lucide-react';
 
 export interface PaymentDialogProps {
   isOpen: boolean;
   onClose: () => void;
   grandTotal: number;
   customers: Customer[];
+  activeCustomerId?: number | null;
   onProcessPayment: (payment: PaymentData) => void;
   isProcessing?: boolean;
 }
@@ -20,6 +31,7 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
   onClose,
   grandTotal,
   customers,
+  activeCustomerId = null,
   onProcessPayment,
   isProcessing = false,
 }) => {
@@ -28,21 +40,30 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
   const [transferAmount, setTransferAmount] = useState<number>(0);
   const [receivableAmount, setReceivableAmount] = useState<number>(0);
   const [receivableDueDate, setReceivableDueDate] = useState<string>('');
-  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(activeCustomerId);
   const [pointsToRedeem, setPointsToRedeem] = useState<number>(0);
   const [transferBank, setTransferBank] = useState<string>('BCA');
   const [transferRef, setTransferRef] = useState<string>('');
-  const [isRounded, setIsRounded] = useState<boolean>(true);
+  const isRounded = true;
+
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedCustomerId(activeCustomerId);
+      setCashGiven(0);
+      setTransferAmount(0);
+      setReceivableAmount(0);
+      setPointsToRedeem(0);
+      setMethod('CASH');
+    }
+  }, [isOpen, activeCustomerId]);
 
   const selectedCustomer = useMemo(() => {
     return customers.find((c) => c.id === selectedCustomerId) || null;
   }, [customers, selectedCustomerId]);
 
-  // Nilai diskon poin: 1 poin = Rp 100
   const pointsDiscountValue = pointsToRedeem * 100;
   const netPayable = Math.max(0, grandTotal - pointsDiscountValue);
 
-  // Pembulatan kasir (Cash Rounding) ke 100 rupiah terdekat jika tunai murni
   const roundingAmount = useMemo(() => {
     if (!isRounded || method !== 'CASH') return 0;
     const remainder = netPayable % 100;
@@ -51,7 +72,6 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
 
   const finalTotalToPay = netPayable + roundingAmount;
 
-  // Kembalian
   const changeDue = useMemo(() => {
     if (method === 'CASH') {
       return Math.max(0, cashGiven - finalTotalToPay);
@@ -63,7 +83,6 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
     return 0;
   }, [method, cashGiven, transferAmount, receivableAmount, finalTotalToPay]);
 
-  // Rincian fisik lembaran kembalian untuk panduan kasir lansia
   const changeBreakdown = useMemo(() => {
     if (method === 'CASH' || (method === 'SPLIT' && changeDue > 0)) {
       return calculateChangeBreakdown(changeDue);
@@ -71,7 +90,6 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
     return [];
   }, [changeDue, method]);
 
-  // Validasi pembayaran
   const isValid = useMemo(() => {
     if (isProcessing) return false;
 
@@ -79,7 +97,7 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
       return cashGiven >= finalTotalToPay;
     }
     if (method === 'TRANSFER') {
-      return true; // Transfer dianggap tepat sesuai tagihan
+      return true;
     }
     if (method === 'RECEIVABLE') {
       if (!selectedCustomer) return false;
@@ -99,6 +117,30 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
     return false;
   }, [method, cashGiven, transferAmount, receivableAmount, finalTotalToPay, selectedCustomer, isProcessing]);
 
+  const handleNumpadPress = (digit: string) => {
+    sound.playClick();
+    if (digit === 'C') {
+      setCashGiven(0);
+      return;
+    }
+    if (digit === 'BACK') {
+      const str = cashGiven.toString();
+      if (str.length <= 1) {
+        setCashGiven(0);
+      } else {
+        setCashGiven(parseInt(str.slice(0, -1), 10) || 0);
+      }
+      return;
+    }
+
+    const currentStr = cashGiven === 0 ? '' : cashGiven.toString();
+    const nextStr = currentStr + digit;
+    const nextVal = parseInt(nextStr, 10);
+    if (!isNaN(nextVal) && nextVal <= 100000000) {
+      setCashGiven(nextVal);
+    }
+  };
+
   const handleExecutePayment = () => {
     if (!isValid || isProcessing) {
       sound.playError();
@@ -115,170 +157,147 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
       points_redeemed: pointsToRedeem > 0 ? pointsToRedeem : undefined,
       points_discount_value: pointsDiscountValue > 0 ? pointsDiscountValue : undefined,
       rounding_amount: roundingAmount,
-      cash_given: method === 'CASH' || method === 'SPLIT' ? cashGiven : finalTotalToPay,
+      cash_given: cashGiven,
       change_due: changeDue,
-      customer_id: selectedCustomerId,
+      customer_id: selectedCustomerId || undefined,
       customer_name: selectedCustomer?.name,
-      transfer_bank_name: method === 'TRANSFER' || (method === 'SPLIT' && transferAmount > 0) ? transferBank : undefined,
+      transfer_bank_name: transferBank || undefined,
       transfer_reference_number: transferRef || undefined,
     };
 
     onProcessPayment(paymentData);
   };
 
+  const paymentMethods: Array<{ id: PaymentMethod; label: string; icon: React.FC<{ className?: string }> }> = [
+    { id: 'CASH', label: 'Tunai', icon: Banknote },
+    { id: 'TRANSFER', label: 'QRIS / Transfer', icon: QrCode },
+    { id: 'RECEIVABLE', label: 'Bon Tempo', icon: BookOpen },
+    { id: 'SPLIT', label: 'Campur', icon: Split },
+  ];
+
+  const quickCashOptions = useMemo(() => {
+    const list: number[] = [finalTotalToPay];
+    const baseDenominations = [10000, 20000, 50000, 100000, 200000];
+    for (const d of baseDenominations) {
+      if (d > finalTotalToPay && !list.includes(d)) {
+        list.push(d);
+      }
+    }
+    return list.slice(0, 4);
+  }, [finalTotalToPay]);
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Pembayaran Transaksi"
+      title="Pembayaran"
       maxWidth="2xl"
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* ============================================================== */}
-        {/* KOLOM KIRI: TOTAL TAGIHAN, METODE BAYAR & DATA PELANGGAN        */}
-        {/* ============================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 text-gray-900 dark:text-slate-100">
+        {/* Kolom Kiri: Total, Metode & Pelanggan */}
         <div className="lg:col-span-5 space-y-4">
-          {/* Banner Tagihan Super Jelas (WCAG AAA) */}
-          <div className="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-3xl p-5 text-white shadow-lg relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-            <span className="text-xs uppercase font-black tracking-widest text-emerald-100 block">
-              TOTAL TAGIHAN BELANJA
+          <div className="bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl p-4">
+            <span className="text-xs font-medium text-emerald-800 dark:text-emerald-300 block">
+              Total Tagihan
             </span>
-            <div className="mt-1 flex items-baseline gap-1">
-              <span className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight tabular-nums">
+            <div className="mt-1">
+              <span className="text-2xl sm:text-3xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                 {formatRupiah(finalTotalToPay)}
               </span>
             </div>
             {roundingAmount > 0 && (
-              <span className="text-xs font-bold text-emerald-100 block mt-1.5 bg-emerald-800/60 px-2.5 py-1 rounded-lg w-fit">
-                + Pembulatan Kasir: {formatRupiah(roundingAmount)}
+              <span className="text-xs text-emerald-700 dark:text-emerald-300 block mt-1 tabular-nums">
+                Termasuk pembulatan +{formatRupiah(roundingAmount)}
               </span>
             )}
           </div>
 
-          {/* Tab Pilihan Metode Pembayaran Ergonomis */}
           <div>
-            <label className="block text-xs font-black uppercase text-gray-500 tracking-wider mb-2">
-              Pilih Cara Bayar:
+            <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5">
+              Metode Pembayaran
             </label>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setMethod('CASH')}
-                className={`min-h-[56px] px-3 py-2 rounded-2xl font-black text-sm transition-all border-3 flex items-center justify-center gap-2 ${
-                  method === 'CASH'
-                    ? 'bg-emerald-600 text-white border-emerald-700 shadow-md ring-2 ring-emerald-300'
-                    : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-                }`}
-              >
-                <span className="text-lg">💵</span>
-                <span>Uang Tunai</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMethod('TRANSFER')}
-                className={`min-h-[56px] px-3 py-2 rounded-2xl font-black text-sm transition-all border-3 flex items-center justify-center gap-2 ${
-                  method === 'TRANSFER'
-                    ? 'bg-blue-600 text-white border-blue-700 shadow-md ring-2 ring-blue-300'
-                    : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-                }`}
-              >
-                <span className="text-lg">📱</span>
-                <span>Transfer / QRIS</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMethod('RECEIVABLE')}
-                className={`min-h-[56px] px-3 py-2 rounded-2xl font-black text-sm transition-all border-3 flex items-center justify-center gap-2 ${
-                  method === 'RECEIVABLE'
-                    ? 'bg-amber-600 text-white border-amber-700 shadow-md ring-2 ring-amber-300'
-                    : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-                }`}
-              >
-                <span className="text-lg">📖</span>
-                <span>Bon (Tempo)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMethod('SPLIT')}
-                className={`min-h-[56px] px-3 py-2 rounded-2xl font-black text-sm transition-all border-3 flex items-center justify-center gap-2 ${
-                  method === 'SPLIT'
-                    ? 'bg-purple-600 text-white border-purple-700 shadow-md ring-2 ring-purple-300'
-                    : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
-                }`}
-              >
-                <span className="text-lg">⚖️</span>
-                <span>Campuran</span>
-              </button>
+              {paymentMethods.map((m) => {
+                const IconComp = m.icon;
+                const isSelected = method === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setMethod(m.id);
+                    }}
+                    className={`h-11 px-3 rounded-lg text-xs font-semibold transition-colors border flex items-center justify-center gap-2 cursor-pointer ${
+                      isSelected
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-slate-800 text-gray-700 dark:text-slate-200 border-gray-300 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <IconComp className="w-4 h-4 shrink-0" />
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Pemilihan Pelanggan / Anggota */}
-          <div className="p-3.5 bg-slate-50 rounded-2xl border-2 border-slate-200 space-y-2">
-            <label className="block text-xs font-black uppercase text-slate-700 tracking-wider">
-              Nama Pembeli / Pelanggan Toko:
+          <div className="p-3 bg-gray-50 dark:bg-slate-950 rounded-xl border border-gray-200 dark:border-slate-800 space-y-2">
+            <label className="block text-xs font-medium text-gray-600 dark:text-slate-400">
+              Pelanggan
             </label>
             <select
               value={selectedCustomerId || ''}
               onChange={(e) => setSelectedCustomerId(e.target.value ? Number(e.target.value) : null)}
-              className="w-full min-h-[50px] px-3 text-base font-bold bg-white border-2 border-slate-300 rounded-xl focus:border-emerald-600"
+              className="w-full h-10 px-3 text-sm bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 border border-gray-300 dark:border-slate-700 rounded-lg focus:border-emerald-600 focus:outline-none"
             >
-              <option value="">Pembeli Umum (Tanpa Catatan Bon)</option>
+              <option value="">Pembeli Umum (Tanpa Akun)</option>
               {customers.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} {c.phone ? `(${c.phone})` : ''} — Limit: {formatRupiah(c.max_receivable_limit - c.current_receivable)}
+                  {c.name} {c.phone ? `(${c.phone})` : ''} &bull; Sisa Limit: {formatRupiah(c.max_receivable_limit - c.current_receivable)}
                 </option>
               ))}
             </select>
 
-            {/* Detail Pelanggan Terpilih */}
             {selectedCustomer && (
-              <div className="pt-2 border-t border-slate-200 text-xs font-bold space-y-1.5 text-slate-700">
+              <div className="pt-2 border-t border-gray-200 dark:border-slate-800 text-xs space-y-1.5 text-gray-700 dark:text-slate-300">
                 <div className="flex justify-between items-center">
-                  <span>Poin Belanja:</span>
-                  <span className="text-emerald-700 font-extrabold px-2 py-0.5 bg-emerald-50 rounded-md">
-                    {selectedCustomer.points} Poin
-                  </span>
+                  <span className="text-gray-500 dark:text-slate-400">Poin Belanja</span>
+                  <Badge variant="success">{selectedCustomer.points} Poin</Badge>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span>Sisa Limit Bon Tempo:</span>
-                  <span className="text-amber-800 font-extrabold px-2 py-0.5 bg-amber-50 rounded-md tabular-nums">
+                  <span className="text-gray-500 dark:text-slate-400">Sisa Limit Bon</span>
+                  <span className="font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
                     {formatRupiah(selectedCustomer.max_receivable_limit - selectedCustomer.current_receivable)}
                   </span>
                 </div>
 
                 {selectedCustomer.points >= 50 && (
-                  <div className="pt-1 flex items-center justify-between">
-                    <span className="text-emerald-900">Gunakan 50 Poin (-Rp 5.000):</span>
+                  <label className="pt-1 flex items-center justify-between cursor-pointer">
+                    <span>Tukar 50 Poin (-Rp 5.000)</span>
                     <input
                       type="checkbox"
                       checked={pointsToRedeem > 0}
                       onChange={(e) => setPointsToRedeem(e.target.checked ? 50 : 0)}
-                      className="w-5 h-5 rounded text-emerald-600 focus:ring-emerald-500"
+                      className="w-4 h-4 rounded text-emerald-600 border-gray-300 dark:border-slate-700 dark:bg-slate-900 focus:ring-emerald-500"
                     />
-                  </div>
+                  </label>
                 )}
               </div>
             )}
           </div>
         </div>
 
-        {/* ============================================================== */}
-        {/* KOLOM KANAN: NOMINAL, LEMBARAN CEPAT & PECAHAN KEMBALIAN       */}
-        {/* ============================================================== */}
+        {/* Kolom Kanan: Input Nominal & Kembalian */}
         <div className="lg:col-span-7 space-y-4">
-          {/* Form Pembayaran Tunai */}
           {method === 'CASH' && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <div>
-                <label className="block text-sm font-black uppercase text-gray-700 tracking-wider mb-1.5">
-                  Uang Tunai dari Pembeli:
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                  Uang Tunai Diterima
                 </label>
                 <div className="relative">
-                  <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-xl font-black text-gray-400 select-none">
+                  <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-sm font-medium text-gray-500 select-none">
                     Rp
                   </span>
                   <input
@@ -286,80 +305,118 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
                     value={cashGiven || ''}
                     placeholder="0"
                     onChange={(e) => setCashGiven(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                    className="w-full min-h-[64px] pl-14 pr-4 text-3xl font-black text-gray-950 border-3 border-gray-300 rounded-2xl focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 tabular-nums"
+                    className="w-full h-12 pl-10 pr-3 text-xl font-bold text-gray-900 dark:text-slate-100 bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-lg focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 tabular-nums"
                   />
                 </div>
               </div>
 
-              {/* Tombol Lembaran Uang Visual Khas Rupiah */}
-              <QuickCashButtons
-                totalAmount={finalTotalToPay}
-                currentCashGiven={cashGiven}
-                onSelectAmount={(amt) => setCashGiven(amt)}
-                onAddAmount={(amt) => setCashGiven((prev) => prev + amt)}
-              />
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                {quickCashOptions.map((amt, idx) => (
+                  <button
+                    key={amt}
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      setCashGiven(amt);
+                    }}
+                    className={`h-9 px-2 rounded-lg text-xs font-semibold tabular-nums border transition-colors cursor-pointer ${
+                      cashGiven === amt
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-200 border-gray-200 dark:border-slate-700 hover:bg-gray-100 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {idx === 0 ? 'Uang Pas' : formatRupiah(amt)}
+                  </button>
+                ))}
+              </div>
+
+              <div className="bg-gray-50 dark:bg-slate-950 p-2.5 rounded-xl border border-gray-200 dark:border-slate-800">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'BACK'].map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleNumpadPress(key)}
+                      className={`h-11 rounded-lg font-semibold text-sm transition-colors flex items-center justify-center cursor-pointer select-none border ${
+                        key === 'BACK'
+                          ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 hover:bg-rose-100'
+                          : 'bg-white dark:bg-slate-900 hover:bg-gray-100 dark:hover:bg-slate-800 text-gray-800 dark:text-slate-100 border-gray-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {key === 'BACK' ? <Delete className="w-4 h-4" /> : key}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
-          {/* Form Transfer / QRIS */}
           {method === 'TRANSFER' && (
-            <div className="p-4 bg-blue-50 border-3 border-blue-200 rounded-3xl space-y-3">
-              <h4 className="text-base font-black text-blue-950 flex items-center gap-2">
-                <span>📱</span> Konfirmasi Transfer Bank / QRIS
-              </h4>
-              <p className="text-xs font-bold text-blue-800 leading-relaxed">
-                Pastikan dana sebesar <strong>{formatRupiah(finalTotalToPay)}</strong> sudah masuk ke mutasi rekening toko sebelum menekan tombol proses.
+            <div className="p-4 bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-800 rounded-xl space-y-3">
+              <div className="flex items-center gap-2 text-sky-700 dark:text-sky-400">
+                <QrCode className="w-5 h-5" />
+                <h4 className="text-sm font-semibold">Transfer Bank / QRIS</h4>
+              </div>
+              <p className="text-xs text-gray-600 dark:text-slate-400 leading-relaxed">
+                Pastikan pembayaran <strong className="text-gray-900 dark:text-slate-100 tabular-nums">{formatRupiah(finalTotalToPay)}</strong> sudah diterima sebelum menyelesaikan transaksi.
               </p>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Pilih Rekening Toko:</label>
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                  Rekening / Tujuan
+                </label>
                 <select
                   value={transferBank}
                   onChange={(e) => setTransferBank(e.target.value)}
-                  className="w-full min-h-[48px] px-3 text-base font-bold bg-white border-2 border-blue-200 rounded-xl"
+                  className="w-full h-10 px-3 text-sm bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 border border-gray-300 dark:border-slate-700 rounded-lg focus:border-emerald-600"
                 >
-                  <option value="BCA">BCA (Toko Kelontong Grossmart)</option>
-                  <option value="BRI">BRI (Toko Kelontong Grossmart)</option>
+                  <option value="BCA">BCA</option>
+                  <option value="BRI">BRI</option>
                   <option value="MANDIRI">Bank Mandiri</option>
-                  <option value="QRIS">QRIS Statis Toko</option>
+                  <option value="QRIS">QRIS Toko</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Nomor Bukti / 4 Angka Rekening Pembeli (Opsional):</label>
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                  Nomor Referensi (Opsional)
+                </label>
                 <input
                   type="text"
                   value={transferRef}
                   onChange={(e) => setTransferRef(e.target.value)}
-                  placeholder="Contoh: 1234 atau REF-0091"
-                  className="w-full min-h-[48px] px-3 text-base font-bold bg-white border-2 border-blue-200 rounded-xl"
+                  placeholder="Contoh: REF-881249"
+                  className="w-full h-10 px-3 text-sm bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 border border-gray-300 dark:border-slate-700 rounded-lg focus:border-emerald-600"
                 />
               </div>
             </div>
           )}
 
-          {/* Form Buku Bon (Tempo) */}
           {method === 'RECEIVABLE' && (
-            <div className="p-4 bg-amber-50 border-3 border-amber-200 rounded-3xl space-y-3">
-              <h4 className="text-base font-black text-amber-950 flex items-center gap-2">
-                <span>📖</span> Catat ke Buku Bon (Utang Pelanggan)
-              </h4>
+            <div className="p-4 bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-800 rounded-xl space-y-3">
+              <div className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+                <BookOpen className="w-5 h-5" />
+                <h4 className="text-sm font-semibold">Catat Sebagai Bon Tempo</h4>
+              </div>
               {!selectedCustomer ? (
-                <div className="p-3 bg-rose-100 border border-rose-300 rounded-xl text-rose-800 text-xs font-black">
-                  ⚠️ Harap pilih nama pelanggan pada kolom sebelah kiri terlebih dahulu!
+                <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-lg text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>Pilih pelanggan terlebih dahulu di kolom sebelah kiri.</span>
                 </div>
               ) : (
                 <>
-                  <p className="text-xs font-bold text-amber-900 leading-relaxed">
-                    Tagihan <strong>{formatRupiah(finalTotalToPay)}</strong> akan dicatat ke buku utang <strong>{selectedCustomer.name}</strong>.
+                  <p className="text-xs text-gray-600 dark:text-slate-300 leading-relaxed">
+                    Tagihan <strong className="text-amber-700 dark:text-amber-400 tabular-nums">{formatRupiah(finalTotalToPay)}</strong> akan dicatat ke piutang <strong className="text-gray-900 dark:text-slate-100">{selectedCustomer.name}</strong>.
                   </p>
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Janji Tanggal Pembayaran Bon:</label>
+                    <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                      Tanggal Jatuh Tempo
+                    </label>
                     <input
                       type="date"
                       value={receivableDueDate}
                       onChange={(e) => setReceivableDueDate(e.target.value)}
-                      className="w-full min-h-[48px] px-3 text-base font-bold bg-white border-2 border-amber-200 rounded-xl"
+                      className="w-full h-10 px-3 text-sm bg-white dark:bg-slate-900 text-gray-900 dark:text-slate-100 border border-gray-300 dark:border-slate-700 rounded-lg focus:border-emerald-600"
                     />
                   </div>
                 </>
@@ -367,92 +424,87 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
             </div>
           )}
 
-          {/* Form Pembayaran Split (Campuran) */}
           {method === 'SPLIT' && (
-            <div className="space-y-3 p-4 bg-slate-50 border-2 border-slate-200 rounded-2xl">
-              <h4 className="text-sm font-black text-slate-900">Pembagian Porsi Pembayaran:</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="space-y-3 p-4 bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-800 rounded-xl">
+              <h4 className="text-xs font-semibold text-gray-700 dark:text-slate-300">
+                Pembagian Nominal Pembayaran
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">1. Tunai:</label>
+                  <label className="block text-xs text-gray-600 dark:text-slate-400 mb-1">Tunai</label>
                   <input
                     type="number"
                     value={cashGiven || ''}
                     onChange={(e) => setCashGiven(Math.max(0, parseInt(e.target.value, 10) || 0))}
                     placeholder="0"
-                    className="w-full min-h-[48px] px-3 text-base font-black border-2 border-slate-300 rounded-xl tabular-nums"
+                    className="w-full h-10 px-2.5 text-sm font-semibold text-gray-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">2. Transfer:</label>
+                  <label className="block text-xs text-gray-600 dark:text-slate-400 mb-1">Transfer</label>
                   <input
                     type="number"
                     value={transferAmount || ''}
                     onChange={(e) => setTransferAmount(Math.max(0, parseInt(e.target.value, 10) || 0))}
                     placeholder="0"
-                    className="w-full min-h-[48px] px-3 text-base font-black border-2 border-slate-300 rounded-xl tabular-nums"
+                    className="w-full h-10 px-2.5 text-sm font-semibold text-gray-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg tabular-nums"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">3. Bon Tempo:</label>
+                  <label className="block text-xs text-gray-600 dark:text-slate-400 mb-1">Bon Tempo</label>
                   <input
                     type="number"
                     value={receivableAmount || ''}
                     onChange={(e) => setReceivableAmount(Math.max(0, parseInt(e.target.value, 10) || 0))}
                     placeholder="0"
-                    className="w-full min-h-[48px] px-3 text-base font-black border-2 border-slate-300 rounded-xl tabular-nums"
+                    className="w-full h-10 px-2.5 text-sm font-semibold text-gray-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg tabular-nums"
                   />
                 </div>
               </div>
             </div>
           )}
 
-          {/* ============================================================== */}
-          {/* KOTAK KEMBALIAN JUMBO & BREAKDOWN FISIK LEMBARAN (FITUR JUARA) */}
-          {/* ============================================================== */}
-          <div className="p-4 bg-slate-900 text-white rounded-3xl border-4 border-slate-800 shadow-inner">
+          {/* Kembalian */}
+          <div className="p-3.5 bg-gray-50 dark:bg-slate-950 rounded-xl border border-gray-200 dark:border-slate-800">
             <div className="flex items-center justify-between">
-              <span className="text-xs uppercase font-black tracking-widest text-slate-400">
-                UANG KEMBALIAN KASIR:
+              <span className="text-xs font-medium text-gray-600 dark:text-slate-400">
+                Uang Kembalian
               </span>
-              {changeDue > 0 && (
-                <span className="text-xs font-bold bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full border border-emerald-500/30">
-                  Wajib Berikan ke Pembeli
-                </span>
-              )}
+              {changeDue > 0 && <Badge variant="success">Kembalikan Uang</Badge>}
             </div>
 
-            <div className="mt-1 flex items-baseline justify-between">
+            <div className="mt-1">
               <span
-                className={`text-4xl sm:text-5xl font-black tracking-tight tabular-nums ${
-                  changeDue > 0 ? 'text-emerald-400' : 'text-slate-500'
+                className={`text-2xl font-bold tabular-nums ${
+                  changeDue > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-gray-400 dark:text-slate-500'
                 }`}
               >
                 {formatRupiah(changeDue)}
               </span>
             </div>
 
-            {/* PANDUAN FISIK LEMBARAN KEMBALIAN UNTUK LANSIA */}
             {changeBreakdown.length > 0 && (
-              <div className="mt-3.5 pt-3.5 border-t border-slate-800">
-                <span className="text-[11px] font-black uppercase text-amber-400 tracking-wider block mb-2">
-                  👉 Panduan Ambil Uang Kembalian di Laci:
+              <div className="mt-2.5 pt-2.5 border-t border-gray-200 dark:border-slate-800">
+                <span className="text-xs font-medium text-gray-600 dark:text-slate-400 mb-1.5 flex items-center gap-1">
+                  <Coins className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Saran Pecahan Kembalian</span>
                 </span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                   {changeBreakdown.map((item) => (
                     <div
                       key={item.value}
-                      className="bg-slate-800/90 border border-slate-700 rounded-xl p-2 flex items-center justify-between"
+                      className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-lg px-2 py-1 flex items-center justify-between text-xs"
                     >
                       <div className="flex items-center gap-1.5">
-                        <span className="w-6 h-6 rounded-md bg-amber-500 text-slate-950 font-black text-xs flex items-center justify-center">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-semibold tabular-nums">
                           {item.count}x
                         </span>
-                        <span className="text-xs font-bold text-slate-200">
+                        <span className="text-gray-800 dark:text-slate-200 font-medium tabular-nums">
                           {item.label}
                         </span>
                       </div>
-                      <span className="text-[10px] text-slate-400 font-semibold">
-                        {item.isCoin ? 'Koin' : 'Lembar'}
+                      <span className="text-xs text-gray-400">
+                        {item.isCoin ? 'Koin' : 'Lbr'}
                       </span>
                     </div>
                   ))}
@@ -461,7 +513,6 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
             )}
           </div>
 
-          {/* Tombol Eksekusi Pembayaran Raksasa (Target Sentuh 68px) */}
           <Button
             variant="primary"
             size="xl"
@@ -470,9 +521,9 @@ export const PaymentDialog: React.FC<PaymentDialogProps> = ({
             disabled={!isValid}
             soundFeedback="chime"
             onClick={handleExecutePayment}
-            className="min-h-[68px] text-xl sm:text-2xl font-black shadow-2xl rounded-2xl tracking-wide uppercase"
           >
-            Selesaikan & Cetak Struk 🖨️
+            <Printer className="w-4 h-4" />
+            <span>Selesaikan &amp; Cetak Struk</span>
           </Button>
         </div>
       </div>

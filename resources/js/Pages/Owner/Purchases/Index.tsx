@@ -3,9 +3,12 @@ import { router } from '@inertiajs/react';
 import { OwnerLayout } from '@/Layouts/OwnerLayout';
 import { Modal } from '@/Components/UI/Modal';
 import { Button } from '@/Components/UI/Button';
+import { Card, PageHeader, StatCard } from '@/Components/UI/Card';
+import { Badge } from '@/Components/UI/Badge';
 import { formatRupiah } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
 import { useToast } from '@/Components/UI/Toast';
+import { Plus, UserPlus, Trash2 } from 'lucide-react';
 
 interface Supplier {
   id: number;
@@ -77,7 +80,6 @@ export default function PurchasesIndex({
 }: PurchasesIndexProps) {
   const toast = useToast();
 
-  // Modal Catat Kulakan
   const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().slice(0, 10));
   const [supplierId, setSupplierId] = useState<number | ''>('');
@@ -89,7 +91,6 @@ export default function PurchasesIndex({
   ]);
   const [submitting, setSubmitting] = useState(false);
 
-  // Modal Tambah Supplier
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
   const [supplierName, setSupplierName] = useState('');
   const [supplierPhone, setSupplierPhone] = useState('');
@@ -127,32 +128,35 @@ export default function PurchasesIndex({
   const handleSavePurchase = (e: React.FormEvent) => {
     e.preventDefault();
     if (items.length === 0) {
-      toast.error('Masukkan minimal 1 produk kulakan.');
+      toast.warning('Minimal harus ada 1 item barang yang dibeli');
       return;
     }
 
     setSubmitting(true);
+    sound.playClick();
+
     router.post(
       '/owner/purchases',
       {
-        supplier_id: supplierId || null,
         purchase_date: purchaseDate,
+        supplier_id: supplierId || null,
         invoice_number: invoiceNumber.trim() || null,
         paid_amount: paidAmount,
-        notes,
+        notes: notes.trim() || null,
         items,
       },
       {
         onSuccess: () => {
-          sound.playChime();
-          toast.success('Penerimaan kulakan berhasil dicatat!');
-          setIsPurchaseModalOpen(false);
           setSubmitting(false);
+          setIsPurchaseModalOpen(false);
+          toast.success('Faktur kulakan berhasil dicatat dan stok bertambah');
+          setNotes('');
+          setInvoiceNumber('');
         },
         onError: () => {
-          sound.playError();
-          toast.error('Gagal mencatat faktur kulakan.');
           setSubmitting(false);
+          sound.playError();
+          toast.error('Gagal mencatat faktur kulakan');
         },
       }
     );
@@ -162,128 +166,125 @@ export default function PurchasesIndex({
     e.preventDefault();
     if (!supplierName.trim()) return;
 
+    sound.playClick();
     router.post(
       '/owner/purchases/suppliers',
       {
-        name: supplierName,
-        phone: supplierPhone,
-        address: supplierAddress,
+        name: supplierName.trim(),
+        phone: supplierPhone.trim() || null,
+        address: supplierAddress.trim() || null,
       },
       {
         onSuccess: () => {
-          sound.playChime();
-          toast.success('Pemasok baru berhasil ditambahkan');
           setIsSupplierModalOpen(false);
           setSupplierName('');
           setSupplierPhone('');
           setSupplierAddress('');
+          toast.success('Pemasok baru berhasil disimpan');
+        },
+        onError: () => {
+          sound.playError();
+          toast.error('Gagal menambahkan pemasok');
         },
       }
     );
   };
 
+  const inputClass =
+    'w-full h-10 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-sm text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none';
+
   return (
-    <OwnerLayout title="Kulakan & Pasokan Barang Masuk - Grossmart">
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Kulakan & Pasokan Barang Masuk (Restock)
-            </h1>
-            <p className="text-sm font-bold text-slate-400 mt-1">
-              Catat faktur pasokan distributor, otomatis tambah stok rak dan perbarui harga modal HPP.
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              size="md"
-              onClick={() => {
-                sound.playClick();
-                setIsSupplierModalOpen(true);
-              }}
-              className="font-black text-sm"
-            >
-              + Tambah Supplier
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              onClick={() => {
-                sound.playClick();
-                const total = calculateTotal();
-                setPaidAmount(total);
-                setIsPurchaseModalOpen(true);
-              }}
-              className="font-black text-sm"
-            >
-              + Catat Kulakan Baru
-            </Button>
-          </div>
+    <OwnerLayout title="Kulakan & Pemasok">
+      <div className="space-y-4">
+        <PageHeader
+          title="Faktur Kulakan & Utang Pemasok"
+          description="Catat barang masuk dari agen atau distributor, perbarui harga modal otomatis, dan pantau utang tempo."
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  sound.playClick();
+                  setIsSupplierModalOpen(true);
+                }}
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Tambah Pemasok</span>
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  sound.playClick();
+                  const total = calculateTotal();
+                  setPaidAmount(total);
+                  setIsPurchaseModalOpen(true);
+                }}
+              >
+                <Plus className="w-4 h-4" />
+                <span>Catat Kulakan</span>
+              </Button>
+            </>
+          }
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <StatCard
+            label="Total Kulakan Bulan Ini"
+            value={formatRupiah(summary.monthly_total)}
+            tone="success"
+            footer={<span>Akumulasi belanja barang</span>}
+          />
+          <StatCard
+            label="Utang ke Pemasok"
+            value={formatRupiah(summary.unpaid_payables)}
+            tone="warning"
+            footer={<span>Faktur tempo belum lunas</span>}
+          />
+          <StatCard
+            label="Jumlah Faktur Kulakan"
+            value={`${summary.total_count} Faktur`}
+            tone="default"
+            footer={<span>Tercatat di sistem</span>}
+          />
         </div>
 
-        {/* Kartu Ringkasan */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Kulakan Bulan Ini</span>
-            <div className="text-2xl sm:text-3xl font-black text-emerald-400 mt-2">
-              {formatRupiah(summary.monthly_total)}
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Akumulasi pengadaan barang</span>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Utang ke Supplier</span>
-            <div className="text-2xl sm:text-3xl font-black text-amber-400 mt-2">
-              {formatRupiah(summary.unpaid_payables)}
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Jatuh tempo tempo distributor</span>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Transaksi Kulakan</span>
-            <div className="text-2xl sm:text-3xl font-black text-white mt-2">
-              {summary.total_count} Faktur
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Tercatat di sistem</span>
-          </div>
-        </div>
-
-        {/* Tabel Riwayat Kulakan */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        <Card padding="none" className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-slate-800 bg-slate-950/50 text-[11px] font-black uppercase tracking-wider text-slate-400">
-                  <th className="py-4 px-4">No. Faktur / Tanggal</th>
-                  <th className="py-4 px-4">Nama Pemasok (Distributor)</th>
-                  <th className="py-4 px-4">Rincian Barang</th>
-                  <th className="py-4 px-4 text-right">Total Faktur</th>
-                  <th className="py-4 px-4 text-right">Dibayar Tunai</th>
-                  <th className="py-4 px-4 text-right">Sisa Utang</th>
-                  <th className="py-4 px-4 text-center">Status</th>
+                <tr className="border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950/80 text-xs font-semibold text-gray-600 dark:text-slate-400">
+                  <th className="py-3 px-4">Faktur / Tanggal</th>
+                  <th className="py-3 px-4">Pemasok</th>
+                  <th className="py-3 px-4">Item Barang</th>
+                  <th className="py-3 px-4 text-right">Total</th>
+                  <th className="py-3 px-4 text-right">Dibayar</th>
+                  <th className="py-3 px-4 text-right">Sisa Utang</th>
+                  <th className="py-3 px-4 text-center">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 text-sm">
+              <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {purchases.data.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500 font-bold">
-                      Belum ada catatan faktur kulakan. Klik tombol "+ Catat Kulakan Baru".
+                    <td colSpan={7} className="py-10 text-center text-sm text-gray-500 dark:text-slate-400">
+                      Belum ada catatan faktur kulakan. Klik "Catat Kulakan" untuk menambah data.
                     </td>
                   </tr>
                 ) : (
                   purchases.data.map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="py-4 px-4">
-                        <span className="font-mono font-bold text-white block">{p.invoice_number}</span>
-                        <span className="text-xs text-slate-400">
+                    <tr key={p.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-4">
+                        <span className="font-semibold text-gray-900 dark:text-slate-100 block">{p.invoice_number}</span>
+                        <span className="text-xs text-gray-500 dark:text-slate-400">
                           {new Date(p.purchase_date).toLocaleDateString('id-ID')}
                         </span>
                       </td>
-                      <td className="py-4 px-4 font-bold text-slate-200">
-                        {p.supplier ? p.supplier.name : 'Supplier Umum / Pasar'}
+                      <td className="py-3 px-4 font-medium text-gray-700 dark:text-slate-300">
+                        {p.supplier ? p.supplier.name : 'Pemasok Umum / Pasar'}
                       </td>
-                      <td className="py-4 px-4 text-xs text-slate-300">
-                        <ul className="list-disc pl-4 space-y-0.5">
+                      <td className="py-3 px-4 text-xs text-gray-600 dark:text-slate-400">
+                        <ul className="list-disc pl-3.5 space-y-0.5">
                           {p.items.map((it) => (
                             <li key={it.id}>
                               {it.product_name_snapshot} ({it.quantity} {it.unit_snapshot})
@@ -291,31 +292,19 @@ export default function PurchasesIndex({
                           ))}
                         </ul>
                       </td>
-                      <td className="py-4 px-4 text-right font-black text-slate-100">
+                      <td className="py-3 px-4 text-right font-semibold text-gray-900 dark:text-slate-100 tabular-nums">
                         {formatRupiah(p.total_amount)}
                       </td>
-                      <td className="py-4 px-4 text-right font-bold text-emerald-400">
+                      <td className="py-3 px-4 text-right font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {formatRupiah(p.paid_amount)}
                       </td>
-                      <td className="py-4 px-4 text-right font-black text-amber-400">
+                      <td className="py-3 px-4 text-right font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
                         {formatRupiah(p.remaining_balance)}
                       </td>
-                      <td className="py-4 px-4 text-center">
-                        {p.status === 'PAID' && (
-                          <span className="px-2.5 py-1 text-xs font-black rounded-lg bg-emerald-950 text-emerald-400 border border-emerald-800">
-                            LUNAS
-                          </span>
-                        )}
-                        {p.status === 'PARTIAL' && (
-                          <span className="px-2.5 py-1 text-xs font-black rounded-lg bg-blue-950 text-blue-400 border border-blue-800">
-                            TEMPO SEBAGIAN
-                          </span>
-                        )}
-                        {p.status === 'UNPAID' && (
-                          <span className="px-2.5 py-1 text-xs font-black rounded-lg bg-amber-950 text-amber-400 border border-amber-800">
-                            UTANG TEMPO
-                          </span>
-                        )}
+                      <td className="py-3 px-4 text-center">
+                        {p.status === 'PAID' && <Badge variant="success">Lunas</Badge>}
+                        {p.status === 'PARTIAL' && <Badge variant="info">Tempo Sebagian</Badge>}
+                        {p.status === 'UNPAID' && <Badge variant="warning">Utang Tempo</Badge>}
                       </td>
                     </tr>
                   ))
@@ -323,92 +312,90 @@ export default function PurchasesIndex({
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
 
-        {/* Modal Catat Kulakan Baru */}
+        {/* Modal Catat Kulakan */}
         <Modal
           isOpen={isPurchaseModalOpen}
           onClose={() => setIsPurchaseModalOpen(false)}
+          title="Catat Faktur Kulakan Baru"
           maxWidth="lg"
         >
-          <form onSubmit={handleSavePurchase} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <form onSubmit={handleSavePurchase} className="space-y-3.5 text-gray-900 dark:text-slate-100">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
                   Tanggal Faktur
                 </label>
                 <input
                   type="date"
                   value={purchaseDate}
                   onChange={(e) => setPurchaseDate(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                  className={inputClass}
                   required
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Pemasok / Distributor
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                  Pemasok
                 </label>
                 <select
                   value={supplierId}
                   onChange={(e) => setSupplierId(e.target.value ? parseInt(e.target.value) : '')}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                  className={inputClass}
                 >
                   <option value="">-- Pemasok Umum / Pasar --</option>
                   {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
+                    <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  No. Nota Pemasok (Opsional)
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                  No. Faktur (Opsional)
                 </label>
                 <input
                   type="text"
                   placeholder="Otomatis jika kosong"
                   value={invoiceNumber}
                   onChange={(e) => setInvoiceNumber(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                  className={inputClass}
                 />
               </div>
             </div>
 
-            {/* Tabel Item Kulakan */}
-            <div className="border border-slate-800 rounded-2xl p-4 bg-slate-950/60 space-y-3">
+            <div className="border border-gray-200 dark:border-slate-800 rounded-xl p-3 bg-gray-50 dark:bg-slate-950 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-300">
-                  Daftar Barang yang Diterima
+                <span className="text-xs font-semibold text-gray-700 dark:text-slate-300">
+                  Daftar Barang Diterima
                 </span>
                 <button
                   type="button"
                   onClick={handleAddItemRow}
-                  className="text-xs font-black text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                  className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                 >
-                  + Tambah Baris Barang
+                  + Tambah Baris
                 </button>
               </div>
 
               <div className="space-y-2">
                 {items.map((row, idx) => (
-                  <div key={idx} className="flex flex-col sm:flex-row items-center gap-2 bg-slate-900 p-2.5 rounded-xl border border-slate-800">
+                  <div key={idx} className="flex flex-col sm:flex-row items-center gap-2 bg-white dark:bg-slate-900 p-2 rounded-lg border border-gray-200 dark:border-slate-800">
                     <div className="flex-1 w-full">
                       <select
                         value={row.product_id}
                         onChange={(e) => handleProductChange(idx, parseInt(e.target.value))}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                        className="w-full h-9 bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-md px-2 text-xs text-gray-900 dark:text-slate-100"
                       >
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.name} ({p.unit}) — Stok saat ini: {p.current_stock}
+                            {p.name} ({p.unit}) &bull; Stok: {p.current_stock}
                           </option>
                         ))}
                       </select>
                     </div>
 
-                    <div className="w-full sm:w-28 flex items-center gap-1">
+                    <div className="w-full sm:w-20">
                       <input
                         type="number"
                         min="0.1"
@@ -420,12 +407,11 @@ export default function PurchasesIndex({
                           updated[idx].quantity = parseFloat(e.target.value) || 0;
                           setItems(updated);
                         }}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white text-right"
+                        className="w-full h-9 bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-md px-2 text-xs text-right tabular-nums"
                       />
                     </div>
 
-                    <div className="w-full sm:w-36 flex items-center gap-1">
-                      <span className="text-[11px] text-slate-500">Rp</span>
+                    <div className="w-full sm:w-28">
                       <input
                         type="number"
                         min="0"
@@ -436,11 +422,11 @@ export default function PurchasesIndex({
                           updated[idx].cost_price = parseInt(e.target.value) || 0;
                           setItems(updated);
                         }}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white text-right font-mono"
+                        className="w-full h-9 bg-white dark:bg-slate-950 border border-gray-300 dark:border-slate-700 rounded-md px-2 text-xs text-right tabular-nums"
                       />
                     </div>
 
-                    <div className="w-full sm:w-28 text-right font-mono text-xs font-black text-emerald-400">
+                    <div className="w-full sm:w-24 text-right text-xs font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                       {formatRupiah(row.quantity * row.cost_price)}
                     </div>
 
@@ -448,17 +434,17 @@ export default function PurchasesIndex({
                       type="button"
                       onClick={() => handleRemoveItemRow(idx)}
                       disabled={items.length <= 1}
-                      className="text-slate-500 hover:text-rose-400 text-xs px-2 py-1 disabled:opacity-20 cursor-pointer"
+                      className="p-1.5 rounded text-gray-400 hover:text-rose-600 disabled:opacity-20 cursor-pointer"
                     >
-                      ✕
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 ))}
               </div>
 
-              <div className="flex justify-between items-center pt-2 border-t border-slate-800">
-                <span className="text-xs font-bold text-slate-400">Total Nilai Kulakan:</span>
-                <span className="text-xl font-black text-emerald-400">
+              <div className="flex justify-between items-center pt-2 border-t border-gray-200 dark:border-slate-800 text-sm">
+                <span className="text-gray-600 dark:text-slate-400">Total Faktur</span>
+                <span className="text-base font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {formatRupiah(calculateTotal())}
                 </span>
               </div>
@@ -466,8 +452,8 @@ export default function PurchasesIndex({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Nominal Dibayar Tunai (Rp)
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                  Dibayar Tunai (Rp)
                 </label>
                 <input
                   type="number"
@@ -475,103 +461,104 @@ export default function PurchasesIndex({
                   max={calculateTotal()}
                   value={paidAmount}
                   onChange={(e) => setPaidAmount(parseInt(e.target.value) || 0)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono"
+                  className={`${inputClass} tabular-nums`}
                 />
                 <button
                   type="button"
                   onClick={() => setPaidAmount(calculateTotal())}
-                  className="text-[11px] text-emerald-400 font-bold mt-1 cursor-pointer"
+                  className="text-xs text-emerald-700 dark:text-emerald-400 font-medium mt-1 cursor-pointer hover:underline"
                 >
                   Bayar Lunas Penuh
                 </button>
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Sisa Utang ke Supplier
+                <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                  Sisa Utang Tempo
                 </label>
-                <div className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-black text-amber-400">
+                <div className="h-10 bg-gray-50 dark:bg-slate-950 border border-gray-200 dark:border-slate-800 rounded-lg px-3 flex items-center text-sm font-bold text-amber-700 dark:text-amber-400 tabular-nums">
                   {formatRupiah(Math.max(0, calculateTotal() - paidAmount))}
                 </div>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Catatan / Keterangan
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Catatan (Opsional)
               </label>
               <input
                 type="text"
-                placeholder="Misal: Pasokan mie dan sabun dari agen grosir pasar"
+                placeholder="Contoh: Pasokan sembako mingguan"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className={inputClass}
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-3">
-              <Button variant="secondary" onClick={() => setIsPurchaseModalOpen(false)}>
+            <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-slate-800">
+              <Button variant="secondary" size="sm" onClick={() => setIsPurchaseModalOpen(false)}>
                 Batal
               </Button>
-              <Button variant="primary" type="submit" disabled={submitting} className="font-black">
-                {submitting ? 'Menyimpan...' : 'Simpan & Tambah Stok Rak'}
+              <Button variant="primary" size="sm" type="submit" isLoading={submitting}>
+                Simpan Faktur
               </Button>
             </div>
           </form>
         </Modal>
 
-        {/* Modal Tambah Supplier */}
+        {/* Modal Tambah Pemasok */}
         <Modal
           isOpen={isSupplierModalOpen}
           onClose={() => setIsSupplierModalOpen(false)}
-          maxWidth="md"
+          title="Tambah Pemasok / Distributor"
+          maxWidth="sm"
         >
-          <form onSubmit={handleSaveSupplier} className="space-y-4">
+          <form onSubmit={handleSaveSupplier} className="space-y-3 text-gray-900 dark:text-slate-100">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Nama Pemasok / Toko Agen
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Nama Pemasok
               </label>
               <input
                 type="text"
                 placeholder="Contoh: Agen Sembako Sumber Makmur"
                 value={supplierName}
                 onChange={(e) => setSupplierName(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className={inputClass}
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                No. Telepon / WhatsApp
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Nomor Telepon
               </label>
               <input
                 type="text"
-                placeholder="081234567890"
+                placeholder="08123456789"
                 value={supplierPhone}
                 onChange={(e) => setSupplierPhone(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Alamat / Lokasi Toko
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Alamat / Keterangan
               </label>
-              <input
-                type="text"
-                placeholder="Contoh: Pasar Induk Kramat Jati Blok B"
+              <textarea
+                placeholder="Pasar Induk Blok B"
+                rows={2}
                 value={supplierAddress}
                 onChange={(e) => setSupplierAddress(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className="w-full bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg p-2.5 text-sm text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none"
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-3">
-              <Button variant="secondary" onClick={() => setIsSupplierModalOpen(false)}>
+            <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-slate-800">
+              <Button variant="secondary" size="sm" onClick={() => setIsSupplierModalOpen(false)}>
                 Batal
               </Button>
-              <Button variant="primary" type="submit" className="font-black">
+              <Button variant="primary" size="sm" type="submit">
                 Simpan Pemasok
               </Button>
             </div>

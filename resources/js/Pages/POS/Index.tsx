@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { router } from '@inertiajs/react';
+import axios, { AxiosError } from 'axios';
 import { PosLayout } from '@/Layouts/PosLayout';
 import { ProductGrid, Category } from '@/Components/POS/ProductGrid';
 import { CartTable } from '@/Components/POS/CartTable';
@@ -14,6 +15,7 @@ import { useToast } from '@/Components/UI/Toast';
 import { Product, CartItem, Customer, HeldCart, PaymentData, ReceiptData } from '@/types/pos';
 import { formatRupiah } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
+import { ShieldAlert, Check } from 'lucide-react';
 
 export interface PosIndexProps {
   products: Product[];
@@ -43,11 +45,9 @@ export const PosIndex: React.FC<PosIndexProps> = ({
 }) => {
   const toast = useToast();
 
-  // State Keranjang Aktif
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [heldCarts, setHeldCarts] = useState<HeldCart[]>([]);
-
-  // State Modal Dialogs
+  const [activeCustomerId, setActiveCustomerId] = useState<number | null>(null);
   const [isPaymentOpen, setIsPaymentOpen] = useState<boolean>(false);
   const [isReceiptOpen, setIsReceiptOpen] = useState<boolean>(false);
   const [isHeldCartsOpen, setIsHeldCartsOpen] = useState<boolean>(false);
@@ -55,15 +55,13 @@ export const PosIndex: React.FC<PosIndexProps> = ({
   const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
   const [isCashDropOpen, setIsCashDropOpen] = useState<boolean>(false);
 
-  // State Transaksi & Checkout
   const [isProcessingCheckout, setIsProcessingCheckout] = useState<boolean>(false);
   const [latestReceipt, setLatestReceipt] = useState<ReceiptData | null>(null);
 
-  // State Cash Drop Form
   const [cashDropAmount, setCashDropAmount] = useState<number>(0);
   const [cashDropNotes, setCashDropNotes] = useState<string>('');
   const [cashDropReceivedBy, setCashDropReceivedBy] = useState<number>(owners[0]?.id || 1);
-  // 1. Tambah Produk ke Keranjang (Dengan Kalkulasi Otomatis Harga Grosir)
+
   const handleAddToCart = useCallback((product: Product) => {
     setCartItems((prevItems) => {
       const existingIdx = prevItems.findIndex((it) => it.product_id === product.id);
@@ -78,7 +76,6 @@ export const PosIndex: React.FC<PosIndexProps> = ({
           return prevItems;
         }
 
-        // Cek harga grosir bertingkat
         const applyWholesale = Boolean(
           product.wholesale_price &&
           product.wholesale_min_qty &&
@@ -100,7 +97,12 @@ export const PosIndex: React.FC<PosIndexProps> = ({
         return updated;
       }
 
-      // Barang baru
+      if (product.current_stock <= 0) {
+        toast.error(`Stok ${product.name} habis`);
+        sound.playError();
+        return prevItems;
+      }
+
       const applyWholesale = Boolean(
         product.wholesale_price &&
         product.wholesale_min_qty &&
@@ -112,11 +114,12 @@ export const PosIndex: React.FC<PosIndexProps> = ({
         : product.selling_price;
 
       const newItem: CartItem = {
-        cart_id: `${product.id}-${Date.now()}`,
+        cart_id: `cart-${product.id}-${Date.now()}`,
         product_id: product.id,
         name: product.name,
         barcode: product.barcode,
         unit: product.unit,
+        image_url: product.image_url,
         unit_price: unitPrice,
         regular_price: product.selling_price,
         wholesale_price: product.wholesale_price,
@@ -132,22 +135,25 @@ export const PosIndex: React.FC<PosIndexProps> = ({
     });
   }, [toast]);
 
-  // 2. Ubah Jumlah Item
-  const handleUpdateQuantity = useCallback((cartId: string, newQty: number) => {
-    if (newQty <= 0) {
-      handleRemoveItem(cartId);
-      return;
-    }
+  const handleUpdateQuantity = (cartId: string, newQty: number) => {
+    setCartItems((prevItems) => {
+      if (newQty <= 0) {
+        return prevItems.filter((it) => it.cart_id !== cartId);
+      }
 
-    setCartItems((prev) => {
-      return prev.map((item) => {
+      return prevItems.map((item) => {
         if (item.cart_id !== cartId) return item;
 
-        const qty = Math.min(newQty, item.current_stock);
+        if (newQty > item.current_stock) {
+          toast.warning(`Stok tersisa hanya ${item.current_stock} ${item.unit}`);
+          sound.playError();
+          return item;
+        }
+
         const applyWholesale = Boolean(
           item.wholesale_price &&
           item.wholesale_min_qty &&
-          qty >= item.wholesale_min_qty
+          newQty >= item.wholesale_min_qty
         );
 
         const unitPrice = applyWholesale && item.wholesale_price
@@ -156,52 +162,52 @@ export const PosIndex: React.FC<PosIndexProps> = ({
 
         return {
           ...item,
-          quantity: qty,
+          quantity: newQty,
           unit_price: unitPrice,
           is_wholesale_applied: applyWholesale,
-          subtotal: qty * unitPrice - (item.discount_amount * qty),
+          subtotal: newQty * unitPrice - (item.discount_amount * newQty),
         };
       });
     });
-  }, []);
+  };
 
-  // 3. Hapus Item
-  const handleRemoveItem = useCallback((cartId: string) => {
+  const handleRemoveItem = (cartId: string) => {
     setCartItems((prev) => prev.filter((it) => it.cart_id !== cartId));
-  }, []);
+  };
 
-  // 4. Kosongkan Keranjang
-  const handleClearCart = useCallback(() => {
+  const handleClearCart = () => {
+    if (cartItems.length === 0) return;
     setCartItems([]);
-  }, []);
+    setActiveCustomerId(null);
+  };
 
-  // 5. Scan Barcode (Hardware USB / Bluetooth Barcode Listener)
   useEffect(() => {
     let buffer = '';
     let lastKeyTime = Date.now();
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Abaikan jika user sedang mengetik di input teks biasa
-      const activeTag = document.activeElement?.tagName;
-      const isInput = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+      const activeEl = document.activeElement;
+      const isInput =
+        activeEl instanceof HTMLInputElement ||
+        activeEl instanceof HTMLTextAreaElement ||
+        activeEl instanceof HTMLSelectElement;
 
-      // Global Retail Keyboard Shortcuts
       if (e.key === 'F1') {
         e.preventDefault();
         sound.playClick();
-        setIsHelpOpen(true);
+        setIsHelpOpen((prev) => !prev);
+        return;
+      }
+      if (e.key === 'F2') {
+        e.preventDefault();
+        sound.playClick();
+        setIsCameraOpen(true);
         return;
       }
       if (e.key === 'F3') {
         e.preventDefault();
         sound.playClick();
-        setIsHeldCartsOpen(true);
-        return;
-      }
-      if (e.key === 'F4') {
-        e.preventDefault();
-        sound.playClick();
-        setIsCameraOpen(true);
+        setIsHeldCartsOpen((prev) => !prev);
         return;
       }
       if (e.key === 'F8') {
@@ -216,7 +222,6 @@ export const PosIndex: React.FC<PosIndexProps> = ({
         return;
       }
 
-      // Deteksi Scanner Fisik (Keystroke cepat < 50ms per karakter)
       const currentTime = Date.now();
       if (currentTime - lastKeyTime > 100) {
         buffer = '';
@@ -229,7 +234,6 @@ export const PosIndex: React.FC<PosIndexProps> = ({
           const scannedCode = buffer.trim();
           buffer = '';
 
-          // Cari produk berdasarkan barcode atau SKU
           const found = products.find(
             (p) =>
               (p.barcode && p.barcode === scannedCode) ||
@@ -255,7 +259,6 @@ export const PosIndex: React.FC<PosIndexProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [products, cartItems.length, handleAddToCart, toast]);
 
-  // 6. Parkir Keranjang Saat Ini
   const handleHoldCurrentCart = (note: string) => {
     if (cartItems.length === 0) return;
 
@@ -271,133 +274,104 @@ export const PosIndex: React.FC<PosIndexProps> = ({
 
     setHeldCarts((prev) => [newHeld, ...prev]);
     setCartItems([]);
-    toast.success(`Keranjang belanja (${note}) berhasil diparkir`);
+    toast.success(`Keranjang (${note}) berhasil disimpan`);
   };
 
-  // 7. Panggil Keranjang Parkir
   const handleRestoreCart = (held: HeldCart) => {
     if (cartItems.length > 0) {
-      if (!window.confirm('Keranjang saat ini ada barangnya. Gantikan dengan keranjang tertunda ini?')) {
+      if (!window.confirm('Keranjang aktif saat ini terisi. Timpa dengan antrean tersimpan?')) {
         return;
       }
     }
     setCartItems(held.items);
     setHeldCarts((prev) => prev.filter((h) => h.id !== held.id));
-    toast.success(`Keranjang (${held.note}) dipanggil ke kasir`);
+    toast.success(`Keranjang (${held.note}) dipanggil`);
   };
 
-  // 8. Eksekusi Pembayaran
   const handleProcessPayment = (payment: PaymentData) => {
     setIsProcessingCheckout(true);
 
     const subtotal = cartItems.reduce((sum, it) => sum + it.subtotal, 0);
-    const grandTotal = subtotal + payment.rounding_amount - (payment.points_discount_value || 0);
+    const discountTotal = cartItems.reduce(
+      (sum, it) => sum + (it.discount_amount || 0) * it.quantity,
+      0
+    );
 
-    const payments: Array<{
-      payment_method: 'CASH' | 'TRANSFER' | 'TEMPO';
-      amount: number;
-      payment_reference?: string;
-    }> = [];
+    const payments = [
+      { method: 'CASH', amount: payment.cash_amount },
+      { method: 'TRANSFER', amount: payment.transfer_amount, ref: payment.transfer_reference_number || 'QRIS' },
+      { method: 'TEMPO', amount: payment.receivable_amount },
+    ].filter((p) => p.amount > 0);
 
-    if (payment.payment_method === 'CASH') {
-      payments.push({
-        payment_method: 'CASH',
-        amount: grandTotal,
-      });
-    } else if (payment.payment_method === 'TRANSFER') {
-      payments.push({
-        payment_method: 'TRANSFER',
-        amount: grandTotal,
-        payment_reference: payment.transfer_reference_number,
-      });
-    } else if (payment.payment_method === 'RECEIVABLE') {
-      payments.push({
-        payment_method: 'TEMPO',
-        amount: grandTotal,
-      });
-    } else if (payment.payment_method === 'SPLIT') {
-      if (payment.cash_amount > 0) {
-        payments.push({ payment_method: 'CASH', amount: payment.cash_amount });
-      }
-      if (payment.transfer_amount > 0) {
-        payments.push({
-          payment_method: 'TRANSFER',
-          amount: payment.transfer_amount,
-          payment_reference: payment.transfer_reference_number,
-        });
-      }
-      if (payment.receivable_amount > 0) {
-        payments.push({ payment_method: 'TEMPO', amount: payment.receivable_amount });
-      }
-    }
-
+    // Harga dihitung ulang server; client hanya kirim produk, qty, satuan.
     const payload = {
-      items: cartItems.map((it) => ({
-        product_id: it.product_id,
-        quantity: it.quantity,
-        unit_name: it.unit,
-        selling_price: it.unit_price,
-        discount: it.discount_amount,
-      })),
-      customer_id: payment.customer_id || null,
-      discount: cartItems.reduce((s, it) => s + (it.discount_amount * it.quantity), 0),
+      customer_id: payment.customer_id,
+      discount: 0,
       points_redeemed: payment.points_redeemed || 0,
       rounding_amount: payment.rounding_amount || 0,
-      payments,
-      cash_received: payment.cash_given || undefined,
-      tempo_due_date: payment.receivable_due_date || undefined,
+      cash_received: payment.cash_given > 0 ? payment.cash_given : undefined,
+      tempo_due_date: payment.receivable_due_date,
+      items: cartItems.map((item) => ({
+        product_id: item.product_id,
+        unit_name: item.unit,
+        quantity: item.quantity,
+        discount: (item.discount_amount || 0) * item.quantity,
+      })),
+      payments: payments.map((p) => ({
+        payment_method: p.method,
+        amount: p.amount,
+        payment_reference: p.ref ?? null,
+      })),
     };
 
-    router.post('/pos/checkout', payload, {
-      onSuccess: () => {
-        setIsProcessingCheckout(false);
+    axios
+      .post<{ invoice_number: string }>('/pos/checkout', payload)
+      .then(({ data }) => {
         setIsPaymentOpen(false);
+        sound.playChime();
 
-        // Buat objek ReceiptData untuk cetak & WA
-        const generatedReceipt: ReceiptData = {
-          invoice_number: `NOTA-${Date.now().toString().slice(-6)}`,
+        setLatestReceipt({
+          invoice_number: data.invoice_number,
           transaction_date: new Date().toISOString(),
           cashier_name: shift?.cashier_name || 'Kasir',
           customer_name: payment.customer_name,
-          store_name: store?.name || 'GROSSMART TOKO KELONTONG',
-          store_address: store?.address || 'Jl. Raya Desa No. 12',
-          store_phone: store?.phone || '081234567890',
-          receipt_footer_text: store?.receipt_footer || 'Barang yang sudah dibeli dapat ditukar 1x24 jam dengan nota.',
+          customer_phone: customers.find((c) => c.id === payment.customer_id)?.phone || undefined,
+          store_name: store.name,
+          store_address: store.address,
+          store_phone: store.phone,
+          receipt_footer_text: store.receipt_footer,
           items: cartItems.map((it) => ({
             name: it.name,
             quantity: it.quantity,
             unit: it.unit,
             unit_price: it.unit_price,
-            discount_amount: it.discount_amount,
+            discount_amount: it.discount_amount * it.quantity,
             subtotal: it.subtotal,
           })),
           subtotal,
-          discount_total: cartItems.reduce((s, it) => s + (it.discount_amount * it.quantity), 0),
+          discount_total: discountTotal,
           points_discount: payment.points_discount_value || 0,
-          rounding_amount: payment.rounding_amount,
-          grand_total: grandTotal,
+          rounding_amount: payment.rounding_amount || 0,
+          grand_total: subtotal - (payment.points_discount_value || 0) + (payment.rounding_amount || 0),
           payment_method: payment.payment_method,
           cash_paid: payment.cash_amount,
           transfer_paid: payment.transfer_amount,
           receivable_paid: payment.receivable_amount,
           change_returned: payment.change_due,
-        };
-
-        setLatestReceipt(generatedReceipt);
+        });
         setIsReceiptOpen(true);
         setCartItems([]);
-        toast.success('Transaksi Berhasil! Nota siap dicetak.');
-      },
-      onError: (errors) => {
-        setIsProcessingCheckout(false);
+        setActiveCustomerId(null);
+        toast.success('Transaksi berhasil! Struk siap dicetak.');
+      })
+      .catch((err: AxiosError<{ message?: string; errors?: Record<string, string[]> }>) => {
         sound.playError();
-        const errFirst = Object.values(errors)[0] as string;
-        toast.error(errFirst || 'Gagal memproses transaksi kasir');
-      },
-    });
+        const first = Object.values(err.response?.data?.errors ?? {})[0]?.[0];
+        toast.error(first || err.response?.data?.message || 'Gagal memproses transaksi kasir');
+      })
+      .finally(() => setIsProcessingCheckout(false));
   };
 
-  // 9. Setor Kas ke Brankas (Cash Drop)
   const handleCashDropSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (cashDropAmount < 1000) {
@@ -415,12 +389,12 @@ export const PosIndex: React.FC<PosIndexProps> = ({
         setIsCashDropOpen(false);
         setCashDropAmount(0);
         setCashDropNotes('');
-        toast.success(`Setoran brankas ${formatRupiah(cashDropAmount)} berhasil dicatat`);
+        toast.success(`Setoran brankas ${formatRupiah(cashDropAmount)} dicatat`);
       },
       onError: (errors) => {
         sound.playError();
         const errFirst = Object.values(errors)[0];
-        toast.error(typeof errFirst === 'string' ? errFirst : 'Gagal mencatat setoran brankas');
+        toast.error(typeof errFirst === 'string' ? errFirst : 'Gagal mencatat setoran');
       },
     });
   };
@@ -431,40 +405,93 @@ export const PosIndex: React.FC<PosIndexProps> = ({
 
   return (
     <PosLayout
-      title="Kasir Penjualan - Grossmart"
+      title="Kasir Penjualan"
       cashierName={shift?.cashier_name}
       shiftStartTime={shift?.start_time}
       onOpenCashDrop={() => setIsCashDropOpen(true)}
       onCloseShift={() => router.visit('/pos/shifts/close')}
     >
-      {/* Konten Utama POS Kasir (Full-Bleed Command Center) */}
-      <div className="flex-1 min-h-0 flex gap-3 overflow-hidden">
-        {/* Panel Kiri (Katalog Produk & Kategori): 60-65% di Layar Lebar, 100% di HP */}
-        <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
-          <ProductGrid
-            products={products}
-            categories={categories}
-            onAddToCart={handleAddToCart}
-            onOpenScanner={() => setIsCameraOpen(true)}
-          />
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 flex gap-3 overflow-hidden">
+          <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
+            <ProductGrid
+              products={products}
+              categories={categories}
+              cartItems={cartItems}
+              onAddToCart={handleAddToCart}
+              onOpenScanner={() => setIsCameraOpen(true)}
+            />
+          </div>
+
+          <div className="hidden lg:flex w-80 xl:w-96 shrink-0 flex-col h-full min-h-0 overflow-hidden">
+            <CartTable
+              items={cartItems}
+              customers={customers}
+              selectedCustomerId={activeCustomerId}
+              onSelectCustomer={setActiveCustomerId}
+              onUpdateQuantity={handleUpdateQuantity}
+              onRemoveItem={handleRemoveItem}
+              onClearCart={handleClearCart}
+              onHoldCart={() => setIsHeldCartsOpen(true)}
+              onCheckout={() => setIsPaymentOpen(true)}
+            />
+          </div>
         </div>
 
-        {/* Panel Kanan (Struk Kasir Full-Height Terpasang Permanen di Layar Desktop/Tablet) */}
-        <div className="hidden lg:flex w-80 xl:w-96 shrink-0 flex-col h-full min-h-0 overflow-hidden">
-          <CartTable
-            items={cartItems}
-            onUpdateQuantity={handleUpdateQuantity}
-            onRemoveItem={handleRemoveItem}
-            onClearCart={handleClearCart}
-            onHoldCart={() => setIsHeldCartsOpen(true)}
-            onCheckout={() => setIsPaymentOpen(true)}
-          />
+        {/* Bilah Pintasan Keyboard */}
+        <div className="hidden md:flex items-center justify-between px-3 py-1.5 mt-2 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-xl text-xs text-gray-500 dark:text-slate-400 select-none shrink-0">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsHelpOpen(true)}
+              className="flex items-center gap-1 hover:text-gray-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
+            >
+              <kbd className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-xs text-gray-700 dark:text-slate-300">F1</kbd>
+              <span>Bantuan</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsCameraOpen(true)}
+              className="flex items-center gap-1 hover:text-gray-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
+            >
+              <kbd className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-xs text-gray-700 dark:text-slate-300">F2</kbd>
+              <span>Scan Barcode</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsHeldCartsOpen(true)}
+              className="flex items-center gap-1 hover:text-gray-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
+            >
+              <kbd className="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 text-xs text-gray-700 dark:text-slate-300">F3</kbd>
+              <span>Simpan Antrean ({heldCarts.length})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (cartItems.length > 0) setIsPaymentOpen(true);
+                else toast.warning('Keranjang belanja masih kosong');
+              }}
+              className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:text-emerald-800 transition-colors cursor-pointer font-medium"
+            >
+              <kbd className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300">F8</kbd>
+              <span>Bayar</span>
+            </button>
+          </div>
+
+          <span className="text-xs text-gray-400 dark:text-slate-500">
+            {store?.name || 'Grossmart'}
+          </span>
         </div>
       </div>
 
-      {/* Laci Keranjang Melayang Khusus Layar HP Smartphone (360px - 480px) */}
       <MobileCartDrawer
         items={cartItems}
+        customers={customers}
+        selectedCustomerId={activeCustomerId}
+        onSelectCustomer={setActiveCustomerId}
         onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={handleRemoveItem}
         onClearCart={handleClearCart}
@@ -472,17 +499,16 @@ export const PosIndex: React.FC<PosIndexProps> = ({
         onCheckout={() => setIsPaymentOpen(true)}
       />
 
-      {/* Modal Dialog Pembayaran */}
       <PaymentDialog
         isOpen={isPaymentOpen}
         onClose={() => setIsPaymentOpen(false)}
         grandTotal={grandTotal}
         customers={customers}
+        activeCustomerId={activeCustomerId}
         onProcessPayment={handleProcessPayment}
         isProcessing={isProcessingCheckout}
       />
 
-      {/* Modal Struk Thermal */}
       {latestReceipt && (
         <ThermalReceipt
           isOpen={isReceiptOpen}
@@ -495,7 +521,6 @@ export const PosIndex: React.FC<PosIndexProps> = ({
         />
       )}
 
-      {/* Modal Parkir Keranjang (F3) */}
       <HeldCartsModal
         isOpen={isHeldCartsOpen}
         onClose={() => setIsHeldCartsOpen(false)}
@@ -506,7 +531,6 @@ export const PosIndex: React.FC<PosIndexProps> = ({
         onDeleteHeldCart={(id) => setHeldCarts((prev) => prev.filter((h) => h.id !== id))}
       />
 
-      {/* Modal Scanner Barcode Kamera HP */}
       <CameraScannerModal
         isOpen={isCameraOpen}
         onClose={() => setIsCameraOpen(false)}
@@ -520,53 +544,50 @@ export const PosIndex: React.FC<PosIndexProps> = ({
             handleAddToCart(found);
             toast.success(`+ ${found.name} masuk keranjang`);
           } else {
-            toast.error(`Barang barcode [${code}] tidak ada`);
+            toast.error(`Barang dengan barcode [${code}] tidak ditemukan`);
           }
         }}
       />
 
-      {/* Modal Setor Kas Laci ke Brankas (Cash Drop) */}
       <Modal
         isOpen={isCashDropOpen}
         onClose={() => setIsCashDropOpen(false)}
-        title="Setor Kas Laci ke Brankas (Cash Drop)"
+        title="Setor Uang ke Brankas"
         maxWidth="md"
         footer={
-          <div className="flex gap-3 w-full">
+          <div className="flex gap-2 w-full justify-end">
             <Button
               variant="secondary"
-              size="lg"
-              soundFeedback="click"
+              size="sm"
               onClick={() => setIsCashDropOpen(false)}
-              className="flex-1 min-h-[54px] rounded-xl font-black text-slate-700"
             >
               Batal
             </Button>
             <Button
               variant="primary"
-              size="lg"
+              size="sm"
               soundFeedback="chime"
               onClick={handleCashDropSubmit}
               disabled={cashDropAmount <= 0}
-              className="flex-1 min-h-[54px] rounded-xl font-black text-white shadow-lg bg-emerald-600 hover:bg-emerald-700"
             >
-              Simpan Setoran
+              <Check className="w-3.5 h-3.5" />
+              <span>Simpan Setoran</span>
             </Button>
           </div>
         }
       >
-        <form onSubmit={handleCashDropSubmit} className="space-y-4">
-          <div className="p-3 bg-blue-50 border-2 border-blue-200 rounded-2xl text-blue-950 text-xs sm:text-sm font-bold leading-relaxed flex items-start gap-2">
-            <span className="text-xl">🛡️</span>
-            <span>Amankan uang fisik laci kasir secara berkala ke brankas pemilik toko agar laci tidak menumpuk uang tunai.</span>
+        <form onSubmit={handleCashDropSubmit} className="space-y-3.5 text-gray-900 dark:text-slate-100">
+          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2.5">
+            <ShieldAlert className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            <span>Setorkan uang laci secara berkala ke brankas pemilik agar tidak menumpuk di kasir.</span>
           </div>
 
           <div>
-            <label htmlFor="cash-drop-amount-input" className="block text-sm font-black uppercase text-slate-800 tracking-wider mb-1.5">
-              Nominal Uang Disetor ke Brankas:
+            <label htmlFor="cash-drop-amount-input" className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+              Nominal Setoran
             </label>
             <div className="relative">
-              <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-2xl font-black text-slate-400 select-none">
+              <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-sm font-medium text-gray-500 select-none">
                 Rp
               </span>
               <input
@@ -577,12 +598,11 @@ export const PosIndex: React.FC<PosIndexProps> = ({
                 value={cashDropAmount || ''}
                 onChange={(e) => setCashDropAmount(Math.max(0, parseInt(e.target.value, 10) || 0))}
                 placeholder="0"
-                className="w-full min-h-[64px] pl-14 pr-4 text-3xl font-black text-slate-950 border-3 border-slate-300 rounded-2xl focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 tabular-nums"
+                className="w-full h-11 pl-10 pr-3 text-lg font-bold bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none tabular-nums"
               />
             </div>
 
-            {/* Preset Cepat Setor */}
-            <div className="flex gap-2 mt-2">
+            <div className="grid grid-cols-4 gap-1.5 mt-2">
               {[100000, 200000, 500000, 1000000].map((amt) => (
                 <button
                   key={amt}
@@ -591,7 +611,7 @@ export const PosIndex: React.FC<PosIndexProps> = ({
                     sound.playClick();
                     setCashDropAmount(amt);
                   }}
-                  className="flex-1 py-1.5 px-1 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-black text-slate-800 border border-slate-300 tabular-nums cursor-pointer"
+                  className="py-1.5 px-1.5 bg-gray-50 dark:bg-slate-800 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-gray-700 dark:text-slate-200 border border-gray-200 dark:border-slate-700 transition-colors cursor-pointer tabular-nums"
                 >
                   {formatRupiah(amt)}
                 </button>
@@ -601,14 +621,14 @@ export const PosIndex: React.FC<PosIndexProps> = ({
 
           {owners.length > 0 && (
             <div>
-              <label htmlFor="cash-drop-receiver" className="block text-xs font-black uppercase text-slate-700 tracking-wider mb-1">
-                Diserahkan Kepada (Pemilik Toko):
+              <label htmlFor="cash-drop-receiver" className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Diserahkan Kepada
               </label>
               <select
                 id="cash-drop-receiver"
                 value={cashDropReceivedBy}
                 onChange={(e) => setCashDropReceivedBy(parseInt(e.target.value, 10))}
-                className="w-full min-h-[50px] px-3.5 text-base font-bold border-2 border-slate-300 rounded-xl focus:border-emerald-600 bg-white"
+                className="w-full h-10 px-3 text-sm bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none"
               >
                 {owners.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -620,49 +640,45 @@ export const PosIndex: React.FC<PosIndexProps> = ({
           )}
 
           <div>
-            <label htmlFor="cash-drop-notes-input" className="block text-xs font-black uppercase text-slate-700 tracking-wider mb-1">
-              Keterangan / Diterima Oleh (Opsional):
+            <label htmlFor="cash-drop-notes-input" className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+              Keterangan (Opsional)
             </label>
             <input
               id="cash-drop-notes-input"
               type="text"
               value={cashDropNotes}
               onChange={(e) => setCashDropNotes(e.target.value)}
-              placeholder="Contoh: Diserahkan langsung ke Pemilik Toko"
-              className="w-full min-h-[50px] px-3.5 text-base font-bold border-2 border-slate-300 rounded-xl focus:border-emerald-600"
+              placeholder="Contoh: Titip ke brankas sore"
+              className="w-full h-10 px-3 text-sm bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none"
             />
           </div>
         </form>
       </Modal>
 
-      {/* Modal Bantuan Shortcut Keyboard (F1) */}
       <Modal
         isOpen={isHelpOpen}
         onClose={() => setIsHelpOpen(false)}
-        title="Daftar Tombol Cepat Keyboard (Shortcut)"
-        maxWidth="md"
+        title="Pintasan Keyboard"
+        maxWidth="sm"
       >
-        <div className="space-y-3">
-          <div className="flex justify-between items-center p-3 bg-gray-50 rounded-2xl border-2 border-gray-200">
-            <span className="text-base font-bold text-gray-800">Bantuan Tombol Cepat</span>
-            <kbd className="px-3 py-1 bg-gray-900 text-white rounded-xl font-mono font-black text-lg">F1</kbd>
-          </div>
-          <div className="flex justify-between items-center p-3 bg-gray-50 rounded-2xl border-2 border-gray-200">
-            <span className="text-base font-bold text-gray-800">Parkir / Tunda Keranjang Belanja</span>
-            <kbd className="px-3 py-1 bg-gray-900 text-white rounded-xl font-mono font-black text-lg">F3</kbd>
-          </div>
-          <div className="flex justify-between items-center p-3 bg-gray-50 rounded-2xl border-2 border-gray-200">
-            <span className="text-base font-bold text-gray-800">Buka Pemindai Barcode Kamera HP</span>
-            <kbd className="px-3 py-1 bg-gray-900 text-white rounded-xl font-mono font-black text-lg">F4</kbd>
-          </div>
-          <div className="flex justify-between items-center p-3 bg-gray-50 rounded-2xl border-2 border-gray-200">
-            <span className="text-base font-bold text-gray-800">Buka Jendela Bayar (Checkout)</span>
-            <kbd className="px-3 py-1 bg-emerald-700 text-white rounded-xl font-mono font-black text-lg">F8</kbd>
-          </div>
-          <div className="flex justify-between items-center p-3 bg-gray-50 rounded-2xl border-2 border-gray-200">
-            <span className="text-base font-bold text-gray-800">Tutup Dialog / Batal</span>
-            <kbd className="px-3 py-1 bg-gray-900 text-white rounded-xl font-mono font-black text-lg">Esc</kbd>
-          </div>
+        <div className="space-y-2 text-gray-900 dark:text-slate-100">
+          {[
+            { key: 'F1', label: 'Bantuan Pintasan' },
+            { key: 'F2', label: 'Buka Scan Kamera' },
+            { key: 'F3', label: 'Simpan / Panggil Antrean' },
+            { key: 'F8', label: 'Buka Jendela Pembayaran' },
+            { key: 'Esc', label: 'Tutup Dialog' },
+          ].map((item) => (
+            <div
+              key={item.key}
+              className="flex justify-between items-center p-2.5 bg-gray-50 dark:bg-slate-950 rounded-xl border border-gray-200 dark:border-slate-800"
+            >
+              <span className="text-xs font-medium text-gray-700 dark:text-slate-300">{item.label}</span>
+              <kbd className="px-2 py-0.5 bg-white dark:bg-slate-800 border border-gray-300 dark:border-slate-700 text-gray-800 dark:text-slate-200 rounded-md text-xs font-semibold">
+                {item.key}
+              </kbd>
+            </div>
+          ))}
         </div>
       </Modal>
     </PosLayout>

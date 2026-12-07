@@ -2,9 +2,11 @@ import React, { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { PosLayout } from '@/Layouts/PosLayout';
 import { Button } from '@/Components/UI/Button';
+import { Card } from '@/Components/UI/Card';
 import { formatRupiah } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
 import { useToast } from '@/Components/UI/Toast';
+import { Wallet, ArrowRight, ArrowLeft } from 'lucide-react';
 
 export interface OwnerOption {
   id: number;
@@ -35,19 +37,19 @@ export const CashDrop: React.FC<CashDropPageProps> = ({
   const [notes, setNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  const quickAmounts = [100000, 200000, 500000, 1000000, 2000000];
+  const quickAmounts = [100000, 200000, 500000, 1000000];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
     if (amount < 1000) {
-      toast.warning('Nominal setoran brankas minimal Rp 1.000');
+      toast.warning('Nominal setoran minimal Rp 1.000');
       sound.playError();
       return;
     }
 
     if (!receivedBy) {
-      toast.warning('Pilih pemilik toko yang menerima setoran');
+      toast.warning('Pilih penerima setoran');
       return;
     }
 
@@ -59,50 +61,43 @@ export const CashDrop: React.FC<CashDropPageProps> = ({
       received_by: receivedBy,
       notes: notes.trim() || null,
     }, {
-      onSuccess: () => {
-        setIsSubmitting(false);
-      },
+      onSuccess: () => setIsSubmitting(false),
       onError: (errors) => {
         setIsSubmitting(false);
         sound.playError();
         const errFirst = Object.values(errors)[0];
-        toast.error(typeof errFirst === 'string' ? errFirst : 'Gagal mencatat setoran uang kas');
+        toast.error(typeof errFirst === 'string' ? errFirst : 'Gagal mencatat setoran kas');
       },
     });
   };
 
   return (
-    <PosLayout
-      title="Setor Kas ke Brankas - Grossmart"
-      shiftStartTime={shift?.start_time}
-    >
-      <Head title="Setor Kas ke Brankas (Cash Drop) - Grossmart" />
+    <PosLayout title="Setor Kas - Grossmart" shiftStartTime={shift?.start_time} scrollable>
+      <Head title="Setor Kas - Grossmart" />
 
-      <div className="max-w-2xl mx-auto w-full py-4 sm:py-8 space-y-6">
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
-          {/* Header Kartu */}
-          <div className="flex items-center gap-4 border-b border-slate-800 pb-5">
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-3xl font-black">
-              🏦
+      <div className="max-w-lg mx-auto w-full py-4 sm:py-6">
+        <Card className="p-5 sm:p-6 space-y-5">
+          <div className="flex items-center gap-3 border-b border-gray-200 dark:border-slate-800 pb-4">
+            <div className="w-10 h-10 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <Wallet className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-2xl font-black text-white tracking-tight">
-                Setor Kas ke Brankas (Cash Drop)
-              </h2>
-              <p className="text-xs sm:text-sm font-bold text-slate-400">
-                Pindahkan uang fisik dari laci kasir ke brankas pemilik toko untuk menjaga keamanan.
+              <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">
+                Setor Kas ke Pemilik
+              </h1>
+              <p className="text-sm text-gray-500 dark:text-slate-400">
+                Catat pengambilan uang tunai dari laci kasir.
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Input Nominal Uang */}
-            <div className="space-y-2">
-              <label htmlFor="cash-drop-amount" className="block text-xs font-black uppercase tracking-wider text-slate-300">
-                Nominal Uang yang Disetor:
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="cash-drop-amount" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">
+                Jumlah Setoran
               </label>
               <div className="relative">
-                <span className="absolute inset-y-0 left-0 pl-4 flex items-center text-2xl font-black text-slate-500 select-none">
+                <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-sm font-medium text-gray-500 select-none">
                   Rp
                 </span>
                 <input
@@ -113,12 +108,11 @@ export const CashDrop: React.FC<CashDropPageProps> = ({
                   value={amount || ''}
                   onChange={(e) => setAmount(Math.max(0, parseInt(e.target.value, 10) || 0))}
                   placeholder="0"
-                  className="w-full min-h-[64px] pl-16 pr-4 text-3xl font-black bg-slate-950 text-emerald-400 border-2 border-slate-700 rounded-2xl focus:border-emerald-500 focus:outline-none tabular-nums"
+                  className="w-full h-11 pl-10 pr-3.5 text-lg font-bold bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 border border-gray-300 dark:border-slate-700 rounded-lg focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 tabular-nums"
                 />
               </div>
 
-              {/* Tombol Preset Cepat */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
                 {quickAmounts.map((q) => (
                   <button
                     key={q}
@@ -127,10 +121,10 @@ export const CashDrop: React.FC<CashDropPageProps> = ({
                       sound.playClick();
                       setAmount(q);
                     }}
-                    className={`py-2 px-1 rounded-xl text-xs font-black transition-all border cursor-pointer active:scale-95 ${
+                    className={`py-2 px-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                       amount === q
-                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-md'
-                        : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
                     }`}
                   >
                     {formatRupiah(q)}
@@ -139,63 +133,50 @@ export const CashDrop: React.FC<CashDropPageProps> = ({
               </div>
             </div>
 
-            {/* Pilihan Penerima (Pemilik Toko) */}
-            <div className="space-y-1.5">
-              <label htmlFor="cash-drop-received-by" className="block text-xs font-black uppercase tracking-wider text-slate-300">
-                Diserahkan Langsung Kepada:
+            <div>
+              <label htmlFor="cash-drop-received-by" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">
+                Diterima Oleh
               </label>
               <select
                 id="cash-drop-received-by"
                 value={receivedBy}
                 onChange={(e) => setReceivedBy(parseInt(e.target.value, 10))}
-                className="w-full min-h-[50px] px-3.5 text-base font-bold bg-slate-950 text-white border-2 border-slate-700 rounded-xl focus:border-emerald-500 focus:outline-none"
+                className="w-full h-10 px-3 text-sm bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 border border-gray-300 dark:border-slate-700 rounded-lg focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
               >
                 {owners.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {o.name} (Pemilik Toko)
+                    {o.name}
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Catatan / Keterangan */}
-            <div className="space-y-1.5">
-              <label htmlFor="cash-drop-notes" className="block text-xs font-black uppercase tracking-wider text-slate-300">
-                Catatan / Keterangan (Opsional):
+            <div>
+              <label htmlFor="cash-drop-notes" className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1.5">
+                Catatan (Opsional)
               </label>
               <input
                 id="cash-drop-notes"
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Contoh: Pengamanan uang tunai siang hari"
-                className="w-full min-h-[50px] px-3.5 text-sm font-bold bg-slate-950 text-white border-2 border-slate-700 rounded-xl focus:border-emerald-500 focus:outline-none"
+                placeholder="Contoh: Setoran kas siang"
+                className="w-full h-10 px-3 text-sm bg-white dark:bg-slate-950 text-gray-900 dark:text-slate-100 border border-gray-300 dark:border-slate-700 rounded-lg focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20"
               />
             </div>
 
-            {/* Tombol Aksi */}
-            <div className="flex gap-3 pt-3">
-              <Button
-                type="button"
-                variant="secondary"
-                size="lg"
-                onClick={() => router.visit('/pos')}
-                className="flex-1 min-h-[54px] font-black"
-              >
-                Batal / Kembali
+            <div className="flex gap-2.5 pt-2">
+              <Button type="button" variant="secondary" onClick={() => router.visit('/pos')} className="shrink-0">
+                <ArrowLeft className="w-4 h-4" />
+                <span>Batal</span>
               </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                isLoading={isSubmitting}
-                className="flex-1 min-h-[54px] font-black text-base bg-emerald-600 hover:bg-emerald-500 shadow-xl"
-              >
-                Simpan Setoran Brankas ➔
+              <Button type="submit" variant="primary" isLoading={isSubmitting} className="flex-1 whitespace-nowrap">
+                <span>Simpan Setoran</span>
+                <ArrowRight className="w-4 h-4" />
               </Button>
             </div>
           </form>
-        </div>
+        </Card>
       </div>
     </PosLayout>
   );

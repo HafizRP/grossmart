@@ -13,7 +13,7 @@ class EnsureRole
      *
      * @param  Closure(Request): (Response)  $next
      */
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string $role, ?string $permission = null): Response
     {
         $user = $request->user();
 
@@ -27,13 +27,13 @@ class EnsureRole
             return redirect()->route('login')->withErrors(['username' => 'Akun Anda dinonaktifkan. Hubungi pemilik toko.']);
         }
 
-        // Owner can access everything, cashier can only access cashier routes
-        if ($role === 'owner' && ! $user->isOwner()) {
+        // Owner lolos penuh; kasir hanya boleh masuk jika punya permission spesifik yang disyaratkan route.
+        if ($role === 'owner' && ! $user->isOwner() && (! $permission || ! $user->hasPermission($permission))) {
             if ($request->expectsJson()) {
-                return response()->json(['message' => 'Akses khusus Pemilik Toko.'], 403);
+                return response()->json(['message' => 'Akses ditolak.'], 403);
             }
 
-            return redirect()->route('pos.index')->with('error', 'Hanya Pemilik Toko yang berhak mengakses menu tersebut.');
+            return redirect()->route('pos.index')->with('error', 'Anda tidak memiliki hak akses untuk membuka menu tersebut.');
         }
 
         return $next($request);

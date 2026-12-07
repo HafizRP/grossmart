@@ -1,5 +1,5 @@
 /**
- * PWA Service Worker Registration & Install Prompt Handler
+ * PWA Service Worker Registration & Cache Reset Handler
  */
 
 interface BeforeInstallPromptEvent extends Event {
@@ -29,18 +29,30 @@ export function initPWA(): void {
     installListeners.forEach((listener) => listener(false));
   });
 
-  // Registrasi Service Worker
+  // Di localhost / development, bersihkan cache service worker agar perubahan selalu langsung tampil
+  if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    if ('caches' in window) {
+      caches.keys().then((names) => {
+        for (const name of names) {
+          caches.delete(name);
+        }
+      });
+    }
+  }
+
+  // Registrasi Service Worker dengan auto-update
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
         .register('/sw.js')
         .then((reg) => {
+          reg.update();
           reg.addEventListener('updatefound', () => {
             const installing = reg.installing;
             if (installing) {
               installing.addEventListener('statechange', () => {
                 if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                  // Ada update baru tersedia
+                  window.location.reload();
                 }
               });
             }
@@ -51,24 +63,31 @@ export function initPWA(): void {
   }
 }
 
-export function subscribeInstallPrompt(callback: (canInstall: boolean) => void): () => void {
+export function promptPWAInstall(): Promise<boolean> {
+  if (!deferredInstallPrompt) {
+    return Promise.resolve(false);
+  }
+
+  return deferredInstallPrompt.prompt().then(() => {
+    return deferredInstallPrompt!.userChoice.then((choiceResult) => {
+      deferredInstallPrompt = null;
+      installListeners.forEach((listener) => listener(false));
+      return choiceResult.outcome === 'accepted';
+    });
+  });
+}
+
+export function isPWAInstallAvailable(): boolean {
+  return deferredInstallPrompt !== null;
+}
+
+export function subscribePWAInstall(callback: (canInstall: boolean) => void): () => void {
   installListeners.push(callback);
   callback(deferredInstallPrompt !== null);
-
   return () => {
     const idx = installListeners.indexOf(callback);
-    if (idx !== -1) {
-      installListeners.splice(idx, 1);
-    }
+    if (idx !== -1) installListeners.splice(idx, 1);
   };
 }
 
-export async function promptPWAInstall(): Promise<boolean> {
-  if (!deferredInstallPrompt) return false;
-
-  await deferredInstallPrompt.prompt();
-  const choice = await deferredInstallPrompt.userChoice;
-  deferredInstallPrompt = null;
-  installListeners.forEach((listener) => listener(false));
-  return choice.outcome === 'accepted';
-}
+export const subscribeInstallPrompt = subscribePWAInstall;

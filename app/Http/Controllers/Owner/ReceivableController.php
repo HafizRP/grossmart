@@ -22,12 +22,19 @@ class ReceivableController extends Controller
     {
         $status = $request->query('status');
         $search = $request->query('search');
+        $overdueOnly = $request->boolean('overdue');
 
         $query = CustomerReceivable::with(['customer', 'sale.cashier', 'payments.receiver'])
             ->latest('id');
 
         if ($status && in_array($status, ['UNPAID', 'PARTIAL', 'PAID'])) {
             $query->where('status', $status);
+        }
+
+        if ($overdueOnly) {
+            $query->whereIn('status', ['UNPAID', 'PARTIAL'])
+                ->whereNotNull('due_date')
+                ->where('due_date', '<', now()->toDateString());
         }
 
         if ($search) {
@@ -56,6 +63,7 @@ class ReceivableController extends Controller
             'filters' => [
                 'status' => $status,
                 'search' => $search,
+                'overdue' => $overdueOnly,
             ],
         ]);
     }
@@ -89,12 +97,12 @@ class ReceivableController extends Controller
 
             $receiptNumber = Sequence::nextNumber('RCV');
 
-            // Cek apakah kasir sedang memiliki shift aktif
             $activeShift = CashierShift::where('cashier_id', $user->id)
                 ->where('status', 'open')
+                ->lockForUpdate()
                 ->first();
 
-            $payment = ReceivablePayment::create([
+            ReceivablePayment::create([
                 'receipt_number' => $receiptNumber,
                 'receivable_id' => $receivable->id,
                 'customer_id' => $receivable->customer_id,
@@ -102,27 +110,24 @@ class ReceivableController extends Controller
                 'payment_method' => $request->payment_method,
                 'notes' => $request->notes ?? 'Pelunasan bon kasir',
                 'received_by' => $user->id,
-                'shift_id' => $activeShift ? $activeShift->id : null,
+                'shift_id' => $activeShift?->id,
             ]);
 
-            // Tambahkan kas ke laci kasir jika metode CASH & ada shift aktif
+            // 04.6: catat di total_receivable_cash_paid (bukan total_cash_sales agar omzet tidak double-count)
             if ($request->payment_method === 'CASH' && $activeShift) {
-                $activeShift->increment('total_cash_sales', $payAmount);
+                $activeShift->increment('total_receivable_cash_paid', $payAmount);
             }
 
             $receivable->decrement('remaining_balance', $payAmount);
             $receivable->refresh();
 
-            if ($receivable->remaining_balance <= 0) {
-                $receivable->status = 'PAID';
-            } else {
-                $receivable->status = 'PARTIAL';
-            }
+            $receivable->status = $receivable->remaining_balance <= 0 ? 'PAID' : 'PARTIAL';
             $receivable->save();
 
             AuditLog::log('PAYMENT', 'CustomerReceivable', $receivable->id, null, [
                 'receipt_number' => $receiptNumber,
                 'amount' => $payAmount,
+                'payment_method' => $request->payment_method,
                 'customer' => $receivable->customer ? $receivable->customer->name : 'Pelanggan',
                 'remaining' => $receivable->remaining_balance,
             ]);

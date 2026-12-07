@@ -1,14 +1,18 @@
 import React, { useState } from 'react';
+import { router } from '@inertiajs/react';
 import { OwnerLayout } from '@/Layouts/OwnerLayout';
-import { formatRupiah, formatTanggalWaktu } from '@/Utils/format';
+import { Card, PageHeader, StatCard } from '@/Components/UI/Card';
+import { Badge } from '@/Components/UI/Badge';
 import { Button } from '@/Components/UI/Button';
+import { formatRupiah, formatTanggalWaktu } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
+import { Printer, Download, Database, Search, MessageCircle } from 'lucide-react';
 
 export interface ReportSummary {
   gross_sales: number;
   total_discount: number;
   net_sales: number;
-  total_cogs: number; // HPP Modal
+  total_cogs: number;
   gross_profit: number;
   total_expenses: number;
   net_profit: number;
@@ -74,233 +78,210 @@ export const ReportsIndex: React.FC<ReportsIndexProps> = ({
   };
 
   return (
-    <OwnerLayout title="Laporan Keuangan & Laba Rugi - Grossmart" userName={user_name}>
-      <div className="space-y-6">
-        {/* Header & Filter Rentang Tanggal */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-xl">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Laporan Keuangan & Arus Kas Warung
-            </h2>
-            <p className="text-sm font-bold text-slate-400 mt-1">
-              Analisis laba rugi, HPP modal, pengeluaran kas kecil, dan buku catatan bon pembeli.
-            </p>
-          </div>
+    <OwnerLayout title="Laporan Keuangan" userName={user_name}>
+      <div className="space-y-4">
+        <PageHeader
+          title="Laporan Keuangan & Arus Kas"
+          description="Ringkasan laba rugi, modal barang, biaya toko, buku bon, dan catatan shift kasir."
+          actions={
+            <>
+              <div className="flex items-center gap-1.5 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-2 py-1">
+                <input
+                  type="date"
+                  value={startDateInput}
+                  onChange={(e) => setStartDateInput(e.target.value)}
+                  className="h-7 px-1 text-xs bg-transparent text-gray-900 dark:text-slate-100 border-0 focus:outline-none"
+                />
+                <span className="text-xs text-gray-400">s/d</span>
+                <input
+                  type="date"
+                  value={endDateInput}
+                  onChange={(e) => setEndDateInput(e.target.value)}
+                  className="h-7 px-1 text-xs bg-transparent text-gray-900 dark:text-slate-100 border-0 focus:outline-none"
+                />
+              </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-700">
-              <input
-                type="date"
-                value={startDateInput}
-                onChange={(e) => setStartDateInput(e.target.value)}
-                className="min-h-[46px] px-3 font-bold border border-slate-700 rounded-xl bg-slate-900 text-white"
-              />
-              <span className="font-black text-slate-400">s/d</span>
-              <input
-                type="date"
-                value={endDateInput}
-                onChange={(e) => setEndDateInput(e.target.value)}
-                className="min-h-[46px] px-3 font-bold border border-slate-700 rounded-xl bg-slate-900 text-white"
-              />
-            </div>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  sound.playClick();
+                  router.get(
+                    '/owner/reports',
+                    { start_date: startDateInput, end_date: endDateInput },
+                    { preserveState: true }
+                  );
+                }}
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Terapkan</span>
+              </Button>
+
+              <Button variant="secondary" size="sm" onClick={handlePrint}>
+                <Printer className="w-3.5 h-3.5" />
+                <span>Cetak</span>
+              </Button>
+
+              <a
+                href={`/owner/reports/export-sales?start_date=${startDateInput}&end_date=${endDateInput}`}
+                onClick={() => sound.playClick()}
+                className="h-9 px-3 rounded-lg bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 text-xs font-medium border border-gray-300 dark:border-slate-700 inline-flex items-center gap-1 transition-colors"
+                download
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Ekspor CSV</span>
+              </a>
+
+              <a
+                href="/owner/backup/database"
+                onClick={() => sound.playClick()}
+                className="h-9 px-3 rounded-lg bg-white dark:bg-slate-800 hover:bg-gray-50 dark:hover:bg-slate-700 text-gray-700 dark:text-slate-200 text-xs font-medium border border-gray-300 dark:border-slate-700 inline-flex items-center gap-1 transition-colors"
+                download
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>Backup Data</span>
+              </a>
+            </>
+          }
+        />
+
+        {/* Tab */}
+        <div className="flex flex-wrap gap-1.5 border-b border-gray-200 dark:border-slate-800 pb-2">
+          {[
+            { id: 'profit' as const, label: 'Laba Rugi & Penjualan' },
+            { id: 'receivables' as const, label: `Buku Bon Pembeli (${receivables.length})` },
+            { id: 'shifts' as const, label: 'Riwayat Kas Shift' },
+          ].map((tab) => (
             <button
+              key={tab.id}
               type="button"
-              onClick={() => {
-                sound.playClick();
-                window.location.href = `/owner/reports?start_date=${startDateInput}&end_date=${endDateInput}`;
-              }}
-              className="min-h-[48px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-sm cursor-pointer transition-all"
+              onClick={() => setActiveSubTab(tab.id)}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                activeSubTab === tab.id
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-800 hover:bg-gray-50 dark:hover:bg-slate-800'
+              }`}
             >
-              🔍 Terapkan
+              {tab.label}
             </button>
-
-            <Button
-              variant="info"
-              size="md"
-              soundFeedback="click"
-              onClick={handlePrint}
-              className="min-h-[48px] font-black rounded-xl"
-            >
-              🖨️ Cetak
-            </Button>
-
-            <a
-              href={`/owner/reports/export-sales?start_date=${startDateInput}&end_date=${endDateInput}`}
-              onClick={() => sound.playClick()}
-              className="min-h-[48px] px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-sm shadow-sm inline-flex items-center gap-1.5 transition-all"
-              download
-            >
-              📥 Ekspor CSV
-            </a>
-
-            <a
-              href="/owner/backup/database"
-              onClick={() => sound.playClick()}
-              className="min-h-[48px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-sm shadow-sm inline-flex items-center gap-1.5 transition-all"
-              download
-            >
-              💾 Backup Data
-            </a>
-          </div>
-        </div>
-        {/* Tab Submenu Laporan */}
-        <div className="flex gap-2 border-b border-slate-800">
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('profit')}
-            className={`px-5 py-3 font-black text-base border-b-4 transition-colors cursor-pointer ${
-              activeSubTab === 'profit' ? 'border-emerald-500 text-emerald-400' : 'border-transparent text-slate-400 hover:text-white'
-            }`}
-          >
-            Laba Rugi & Penjualan
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('receivables')}
-            className={`px-5 py-3 font-black text-base border-b-4 transition-colors cursor-pointer ${
-              activeSubTab === 'receivables' ? 'border-amber-500 text-amber-400' : 'border-transparent text-slate-400 hover:text-white'
-            }`}
-          >
-            Buku Catatan Bon Pembeli ({receivables.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveSubTab('shifts')}
-            className={`px-5 py-3 font-black text-base border-b-4 transition-colors cursor-pointer ${
-              activeSubTab === 'shifts' ? 'border-blue-500 text-blue-400' : 'border-transparent text-slate-400 hover:text-white'
-            }`}
-          >
-            Audit Kas Laci Shift Kasir
-          </button>
+          ))}
         </div>
 
-        {/* Tab 1: Laba Rugi Toko */}
+        {/* Tab 1: Laba Rugi */}
         {activeSubTab === 'profit' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-5 bg-slate-900 rounded-3xl border-2 border-emerald-500 shadow-xl">
-                <span className="text-xs uppercase font-black text-emerald-400 tracking-wider">PENJUALAN BERSIH</span>
-                <span className="text-3xl font-black text-emerald-300 block mt-2">
-                  {formatRupiah(summary.net_sales)}
-                </span>
-                <span className="text-xs text-slate-400 block mt-1">
-                  Kotor: {formatRupiah(summary.gross_sales)} (Diskon: -{formatRupiah(summary.total_discount)})
-                </span>
-              </div>
-
-              <div className="p-5 bg-slate-900 rounded-3xl border-2 border-blue-500 shadow-xl">
-                <span className="text-xs uppercase font-black text-blue-400 tracking-wider">LABA KOTOR (GROSS MARGIN)</span>
-                <span className="text-3xl font-black text-blue-300 block mt-2">
-                  {formatRupiah(summary.gross_profit)}
-                </span>
-                <span className="text-xs text-slate-400 block mt-1">
-                  Modal HPP: {formatRupiah(summary.total_cogs)}
-                </span>
-              </div>
-
-              <div className="p-5 bg-slate-900 rounded-3xl border-2 border-emerald-400 shadow-xl">
-                <span className="text-xs uppercase font-black text-emerald-300 tracking-wider">LABA BERSIH TOKO</span>
-                <span className="text-3xl font-black text-emerald-400 block mt-2">
-                  {formatRupiah(summary.net_profit)}
-                </span>
-                <span className="text-xs text-slate-400 font-bold block mt-1">
-                  Setelah beban operasional warung: -{formatRupiah(summary.total_expenses)}
-                </span>
-              </div>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              <StatCard
+                label="Penjualan Bersih"
+                value={formatRupiah(summary.net_sales)}
+                tone="success"
+                footer={<span>Kotor: {formatRupiah(summary.gross_sales)} (Diskon: -{formatRupiah(summary.total_discount)})</span>}
+              />
+              <StatCard
+                label="Laba Kotor"
+                value={formatRupiah(summary.gross_profit)}
+                tone="info"
+                footer={<span>Modal barang (HPP): {formatRupiah(summary.total_cogs)}</span>}
+              />
+              <StatCard
+                label="Laba Bersih Toko"
+                value={formatRupiah(summary.net_profit)}
+                tone={summary.net_profit >= 0 ? 'success' : 'danger'}
+                footer={<span>Dikurangi biaya toko: -{formatRupiah(summary.total_expenses)}</span>}
+              />
             </div>
 
-            {/* Rincian Akuntansi Berbahasa Indonesia Ramah Warung */}
-            <div className="bg-slate-900 rounded-3xl border border-slate-800 p-6 shadow-xl space-y-4">
-              <h3 className="text-xl font-black text-white">
-                Tabel Rincian Perhitungan Laba Rugi
-              </h3>
+            <Card className="space-y-3">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                Rincian Perhitungan Laba Rugi
+              </h2>
 
-              <div className="divide-y divide-slate-800 text-base font-bold text-slate-200">
-                <div className="py-3 flex justify-between">
-                  <span>1. Total Penjualan Kotor (Gross Revenue)</span>
-                  <span className="text-white">{formatRupiah(summary.gross_sales)}</span>
+              <div className="divide-y divide-gray-100 dark:divide-slate-800 text-sm">
+                <div className="py-2.5 flex justify-between">
+                  <span className="text-gray-700 dark:text-slate-300">1. Total Penjualan Kotor</span>
+                  <span className="font-medium tabular-nums">{formatRupiah(summary.gross_sales)}</span>
                 </div>
-                <div className="py-3 flex justify-between text-rose-400">
-                  <span>2. Total Potongan Harga & Diskon</span>
-                  <span>-{formatRupiah(summary.total_discount)}</span>
+                <div className="py-2.5 flex justify-between text-rose-600 dark:text-rose-400">
+                  <span>2. Potongan Harga &amp; Diskon</span>
+                  <span className="font-medium tabular-nums">-{formatRupiah(summary.total_discount)}</span>
                 </div>
-                <div className="py-3 flex justify-between font-black text-lg bg-slate-950 px-3 rounded-xl text-emerald-400">
-                  <span>= Pendapatan Penjualan Bersih</span>
-                  <span>{formatRupiah(summary.net_sales)}</span>
+                <div className="py-2.5 px-3 flex justify-between font-semibold bg-gray-50 dark:bg-slate-950 rounded-lg text-emerald-700 dark:text-emerald-400">
+                  <span>Pendapatan Penjualan Bersih</span>
+                  <span className="tabular-nums">{formatRupiah(summary.net_sales)}</span>
                 </div>
-                <div className="py-3 flex justify-between text-slate-400">
-                  <span>3. Total Biaya Modal Pokok Barang (HPP)</span>
-                  <span>-{formatRupiah(summary.total_cogs)}</span>
+                <div className="py-2.5 flex justify-between text-gray-600 dark:text-slate-400">
+                  <span>3. Modal Pokok Barang Terjual (HPP)</span>
+                  <span className="font-medium tabular-nums">-{formatRupiah(summary.total_cogs)}</span>
                 </div>
-                <div className="py-3 flex justify-between font-black text-lg bg-slate-950 px-3 rounded-xl text-blue-400">
-                  <span>= Laba Kotor Operasional</span>
-                  <span>{formatRupiah(summary.gross_profit)}</span>
+                <div className="py-2.5 px-3 flex justify-between font-semibold bg-gray-50 dark:bg-slate-950 rounded-lg text-sky-700 dark:text-sky-400">
+                  <span>Laba Kotor Usaha</span>
+                  <span className="tabular-nums">{formatRupiah(summary.gross_profit)}</span>
                 </div>
-                <div className="py-3 flex justify-between text-rose-400">
-                  <span>4. Pengeluaran Biaya Toko (Listrik, Plastik, Makan Kasir)</span>
-                  <span>-{formatRupiah(summary.total_expenses)}</span>
+                <div className="py-2.5 flex justify-between text-rose-600 dark:text-rose-400">
+                  <span>4. Biaya Operasional Toko</span>
+                  <span className="font-medium tabular-nums">-{formatRupiah(summary.total_expenses)}</span>
                 </div>
-                <div className="py-4 flex justify-between font-black text-2xl bg-emerald-950 border border-emerald-800 text-emerald-300 px-4 rounded-2xl">
-                  <span>= KEUNTUNGAN BERSIH TOKO (NET PROFIT)</span>
-                  <span>{formatRupiah(summary.net_profit)}</span>
+                <div className="py-3 px-3 flex justify-between font-bold text-sm bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 rounded-xl mt-1">
+                  <span>Laba Bersih Toko</span>
+                  <span className="tabular-nums">{formatRupiah(summary.net_profit)}</span>
                 </div>
               </div>
-            </div>
+            </Card>
           </div>
         )}
 
         {/* Tab 2: Buku Bon Pembeli */}
         {activeSubTab === 'receivables' && (
-          <div className="bg-slate-900 rounded-3xl border border-slate-800 p-5 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-xl font-black text-white">
-                  Buku Catatan Bon / Piutang Pembeli
-                </h3>
-                <p className="text-sm font-bold text-slate-400">
-                  Total Seluruh Bon Belum Dibayar: <strong className="text-amber-400">{formatRupiah(summary.total_receivable_outstanding)}</strong>
-                </p>
-              </div>
+          <Card padding="none" className="overflow-hidden">
+            <div className="p-4 border-b border-gray-200 dark:border-slate-800">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                Daftar Bon Pelanggan
+              </h2>
+              <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5">
+                Total bon belum dibayar: <strong className="text-amber-700 dark:text-amber-400 tabular-nums">{formatRupiah(summary.total_receivable_outstanding)}</strong>
+              </p>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="bg-slate-950/80 border-b border-slate-800 text-xs font-black uppercase text-slate-400">
-                    <th className="p-4">Nama Pembeli</th>
-                    <th className="p-4">No. HP / WA</th>
-                    <th className="p-4">Total Sisa Bon</th>
-                    <th className="p-4">Jatuh Tempo</th>
-                    <th className="p-4 text-right">Aksi</th>
+                  <tr className="bg-gray-50 dark:bg-slate-950/80 border-b border-gray-200 dark:border-slate-800 text-xs font-semibold text-gray-600 dark:text-slate-400">
+                    <th className="py-3 px-4">Nama Pembeli</th>
+                    <th className="py-3 px-4">No. HP / WA</th>
+                    <th className="py-3 px-4">Sisa Bon</th>
+                    <th className="py-3 px-4">Jatuh Tempo</th>
+                    <th className="py-3 px-4 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800 text-sm font-bold">
+                <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                   {receivables.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="p-8 text-center text-slate-500">
-                        Tidak ada catatan bon pembeli aktif
+                      <td colSpan={5} className="py-10 text-center text-sm text-gray-500 dark:text-slate-400">
+                        Tidak ada catatan bon pembeli aktif.
                       </td>
                     </tr>
                   ) : (
                     receivables.map((r) => (
-                      <tr key={r.id} className="hover:bg-slate-800/40 transition-colors">
-                        <td className="p-4 text-base font-black text-white">{r.customer_name}</td>
-                        <td className="p-4 text-slate-400">{r.phone || '-'}</td>
-                        <td className="p-4 text-lg font-black text-amber-400">{formatRupiah(r.total_debt)}</td>
-                        <td className="p-4 text-slate-400">{r.due_date || 'Tanpa Batas'}</td>
-                        <td className="p-4 text-right">
-                          <button
-                            type="button"
+                      <tr key={r.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
+                        <td className="py-3 px-4 font-semibold text-gray-900 dark:text-slate-100">{r.customer_name}</td>
+                        <td className="py-3 px-4 text-gray-500 dark:text-slate-400">{r.phone || '-'}</td>
+                        <td className="py-3 px-4 font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
+                          {formatRupiah(r.total_debt)}
+                        </td>
+                        <td className="py-3 px-4 text-gray-600 dark:text-slate-400">{r.due_date || 'Tanpa Batas'}</td>
+                        <td className="py-3 px-4 text-right">
+                          <Button
+                            variant="secondary"
+                            size="sm"
                             onClick={() => {
-                              sound.playClick();
                               const phone = (r.phone || '').replace(/\D/g, '');
                               const text = `Halo Ibu/Bapak ${r.customer_name}, mengingatkan catatan bon belanja di Toko kami sebesar ${formatRupiah(r.total_debt)}. Terima kasih.`;
                               window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
                             }}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black cursor-pointer"
                           >
-                            Ingatkan via WA
-                          </button>
+                            <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Kirim WA</span>
+                          </Button>
                         </td>
                       </tr>
                     ))
@@ -308,62 +289,70 @@ export const ReportsIndex: React.FC<ReportsIndexProps> = ({
                 </tbody>
               </table>
             </div>
-          </div>
+          </Card>
         )}
 
-        {/* Tab 3: Audit Shift Kasir */}
+        {/* Tab 3: Audit Shift */}
         {activeSubTab === 'shifts' && (
-          <div className="bg-slate-900 rounded-3xl border border-slate-800 p-5 shadow-xl space-y-4">
-            <h3 className="text-xl font-black text-white">
-              Riwayat Penutupan Kasir (Rekonsiliasi Kas Laci)
-            </h3>
+          <Card padding="none" className="overflow-hidden">
+            <div className="p-4 border-b border-gray-200 dark:border-slate-800">
+              <h2 className="text-sm font-semibold text-gray-900 dark:text-slate-100">
+                Riwayat Tutup Kasir &amp; Hitung Uang Laci
+              </h2>
+            </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full text-left border-collapse text-sm">
                 <thead>
-                  <tr className="bg-slate-950/80 border-b border-slate-800 text-xs font-black uppercase text-slate-400">
-                    <th className="p-4">Kasir / Waktu</th>
-                    <th className="p-4">Modal Awal</th>
-                    <th className="p-4">Penjualan Tunai</th>
-                    <th className="p-4">Saldo Sistem</th>
-                    <th className="p-4">Fisik Dihitung</th>
-                    <th className="p-4 text-right">Selisih Kas</th>
+                  <tr className="bg-gray-50 dark:bg-slate-950/80 border-b border-gray-200 dark:border-slate-800 text-xs font-semibold text-gray-600 dark:text-slate-400">
+                    <th className="py-3 px-4">Kasir / Waktu</th>
+                    <th className="py-3 px-4">Modal Awal</th>
+                    <th className="py-3 px-4">Penjualan Tunai</th>
+                    <th className="py-3 px-4">Saldo Sistem</th>
+                    <th className="py-3 px-4">Uang Dihitung</th>
+                    <th className="py-3 px-4 text-right">Selisih</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800 text-sm font-bold text-slate-200">
+                <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                   {shifts.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center text-slate-500">
-                        Belum ada riwayat penutupan shift kasir
+                      <td colSpan={6} className="py-10 text-center text-sm text-gray-500 dark:text-slate-400">
+                        Belum ada riwayat penutupan shift kasir.
                       </td>
                     </tr>
                   ) : (
                     shifts.map((s) => (
-                      <tr key={s.id} className="hover:bg-slate-800/40 transition-colors">
-                        <td className="p-4">
-                          <span className="font-black text-base text-white block">{s.cashier_name}</span>
-                          <span className="text-xs text-slate-400">{formatTanggalWaktu(s.start_time)}</span>
+                      <tr key={s.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
+                        <td className="py-3 px-4">
+                          <span className="font-semibold text-gray-900 dark:text-slate-100 block">{s.cashier_name}</span>
+                          <span className="text-xs text-gray-500 dark:text-slate-400">
+                            {formatTanggalWaktu(s.start_time)}
+                          </span>
                         </td>
-                        <td className="p-4">{formatRupiah(s.starting_cash)}</td>
-                        <td className="p-4 text-emerald-400 font-black">{formatRupiah(s.total_cash_sales)}</td>
-                        <td className="p-4">{formatRupiah(s.expected_cash)}</td>
-                        <td className="p-4">{s.actual_cash !== undefined ? formatRupiah(s.actual_cash) : '-'}</td>
-                        <td className="p-4 text-right">
-                          <span
-                            className={`px-2.5 py-1 rounded-xl text-xs font-black ${
+                        <td className="py-3 px-4 tabular-nums">{formatRupiah(s.starting_cash)}</td>
+                        <td className="py-3 px-4 font-medium text-emerald-700 dark:text-emerald-400 tabular-nums">
+                          {formatRupiah(s.total_cash_sales)}
+                        </td>
+                        <td className="py-3 px-4 tabular-nums">{formatRupiah(s.expected_cash)}</td>
+                        <td className="py-3 px-4 tabular-nums">
+                          {s.actual_cash !== null && s.actual_cash !== undefined ? formatRupiah(s.actual_cash) : '-'}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <Badge
+                            variant={
                               (s.difference || 0) === 0
-                                ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                                ? 'success'
                                 : (s.difference || 0) > 0
-                                ? 'bg-blue-950 text-blue-300 border border-blue-800'
-                                : 'bg-rose-950 text-rose-300 border border-rose-800'
-                            }`}
+                                ? 'info'
+                                : 'danger'
+                            }
                           >
                             {(s.difference || 0) === 0
-                              ? 'PAS'
+                              ? 'Pas'
                               : (s.difference || 0) > 0
                               ? `+${formatRupiah(s.difference || 0)}`
                               : formatRupiah(s.difference || 0)}
-                          </span>
+                          </Badge>
                         </td>
                       </tr>
                     ))
@@ -371,7 +360,7 @@ export const ReportsIndex: React.FC<ReportsIndexProps> = ({
                 </tbody>
               </table>
             </div>
-          </div>
+          </Card>
         )}
       </div>
     </OwnerLayout>

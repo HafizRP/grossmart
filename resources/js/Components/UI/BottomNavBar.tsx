@@ -22,14 +22,10 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
 }) => {
   return (
     <nav
-      aria-label="Navigasi Utama Ponsel"
-      className="
-        fixed bottom-0 left-0 right-0 z-40 bg-slate-900 border-t border-slate-800
-        shadow-[0_-4px_20px_rgba(0,0,0,0.5)] sm:hidden
-        safe-area-bottom pb-safe
-      "
+      aria-label="Navigasi Utama"
+      className="fixed bottom-0 left-0 right-0 z-40 bg-white dark:bg-slate-900 border-t border-gray-200 dark:border-slate-800 shadow-sm sm:hidden pb-safe"
     >
-      <div className="grid grid-flow-col auto-cols-fr h-18 min-h-[72px] items-center px-2">
+      <div className="flex items-center justify-around h-14 px-2">
         {items.map((item) => {
           const isActive = !!item.active;
 
@@ -44,43 +40,25 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
                   onSelect(item.id, item.href);
                 }
               }}
-              className={`
-                relative flex flex-col items-center justify-center py-1 px-1 rounded-2xl
-                transition-all duration-100 touch-manipulation cursor-pointer select-none
-                ${isActive
-                  ? 'text-emerald-400 font-black'
-                  : 'text-slate-400 hover:text-white font-bold'
-                }
-              `}
+              className={`relative flex flex-col items-center justify-center py-1 px-3 rounded-lg transition-colors cursor-pointer select-none ${
+                isActive
+                  ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                  : 'text-gray-500 dark:text-slate-400 hover:text-gray-900 dark:hover:text-slate-200 font-medium'
+              }`}
             >
-              {/* Indikator Aktif Atas */}
-              {isActive && (
-                <span className="absolute top-0 w-10 h-1.5 bg-emerald-500 rounded-full" />
-              )}
-
-              {/* Ikon dengan Container Sentuh */}
-              <div className="relative mt-1">
-                <div
-                  className={`
-                    p-1.5 rounded-xl transition-colors
-                    ${isActive ? 'bg-emerald-500/20 text-emerald-400' : 'text-slate-400'}
-                  `}
-                >
+              <div className="relative">
+                <div className={`p-1 rounded-lg ${isActive ? 'bg-emerald-50 dark:bg-emerald-950/60' : ''}`}>
                   {item.icon}
                 </div>
 
-                {/* Badge Notifikasi */}
                 {item.badge !== undefined && item.badge !== 0 && (
-                  <span className="absolute -top-1 -right-2 px-1.5 py-0.5 min-w-[20px] text-xs font-black bg-rose-600 text-white rounded-full text-center shadow">
+                  <span className="absolute -top-1 -right-2 px-1.5 min-w-[18px] text-xs font-semibold bg-rose-600 text-white rounded-full text-center">
                     {item.badge}
                   </span>
                 )}
               </div>
 
-              {/* Label Jumbo Ramah Warung */}
-              <span className="text-xs sm:text-sm tracking-tight truncate max-w-full mt-0.5">
-                {item.label}
-              </span>
+              <span className="text-xs truncate max-w-full mt-0.5">{item.label}</span>
             </Link>
           );
         })}

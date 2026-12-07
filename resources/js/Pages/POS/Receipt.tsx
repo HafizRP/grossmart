@@ -1,8 +1,9 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Head, Link } from '@inertiajs/react';
 import { formatRupiah, formatTanggalWaktu } from '@/Utils/format';
 import { Button } from '@/Components/UI/Button';
 import { sound } from '@/Utils/sound';
+import { ArrowLeft, Share2, Printer } from 'lucide-react';
 
 export interface SaleItemData {
   id: number;
@@ -36,14 +37,8 @@ export interface SaleData {
   cash_received?: number | null;
   change_amount?: number | null;
   notes?: string | null;
-  cashier?: {
-    name: string;
-  } | null;
-  customer?: {
-    name: string;
-    phone?: string | null;
-    current_points?: number;
-  } | null;
+  cashier?: { name: string } | null;
+  customer?: { name: string; phone?: string | null; current_points?: number } | null;
   items: SaleItemData[];
   payments: SalePaymentData[];
 }
@@ -53,14 +48,11 @@ export interface ReceiptPageProps {
   settings?: Record<string, string>;
 }
 
-export const Receipt: React.FC<ReceiptPageProps> = ({
-  sale,
-  settings = {},
-}) => {
-  const storeName = settings.store_name || 'GROSSMART TOKO KELONTONG';
-  const storeAddress = settings.store_address || 'Jl. Raya Desa No. 12';
-  const storePhone = settings.store_phone || '0812-3456-7890';
-  const receiptFooter = settings.receipt_footer || 'Barang yang sudah dibeli tidak dapat ditukar kecuali ada perjanjian.';
+export const Receipt: React.FC<ReceiptPageProps> = ({ sale, settings = {} }) => {
+  const storeName = settings.store_name || 'Grossmart';
+  const storeAddress = settings.store_address || '';
+  const storePhone = settings.store_phone || '';
+  const receiptFooter = settings.receipt_footer || 'Terima kasih sudah berbelanja.';
 
   const handlePrint = () => {
     sound.playClick();
@@ -83,11 +75,11 @@ export const Receipt: React.FC<ReceiptPageProps> = ({
         (it) => `${it.product_name} x ${it.quantity} ${it.unit_name} = ${formatRupiah(it.subtotal)}`
       ),
       '--------------------------------',
-      `Total Belanja: ${formatRupiah(sale.final_amount)}`,
+      `Total: ${formatRupiah(sale.final_amount)}`,
       `Metode: ${sale.payment_method}`,
       sale.change_amount ? `Kembalian: ${formatRupiah(sale.change_amount)}` : '',
       '',
-      `Terima kasih sudah berbelanja di warung kami!`
+      receiptFooter,
     ].filter(Boolean);
 
     const encoded = encodeURIComponent(messageLines.join('\n'));
@@ -99,164 +91,126 @@ export const Receipt: React.FC<ReceiptPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 antialiased print:bg-white print:p-0 print:text-black">
-      <Head title={`Nota Belanja #${sale.invoice_number} - ${storeName}`} />
+    <div className="min-h-screen bg-gray-100 dark:bg-slate-950 text-gray-900 flex flex-col items-center justify-center p-4 sm:p-6 print:bg-white print:p-0">
+      <Head title={`Struk ${sale.invoice_number} - ${storeName}`} />
 
-      {/* Action Bar (Sembunyi saat dicetak) */}
-      <div className="w-full max-w-sm flex items-center justify-between mb-4 print:hidden">
+      <div className="w-full max-w-sm flex items-center justify-between mb-3 print:hidden">
         <Link
           href="/pos"
-          className="text-xs font-black text-slate-400 hover:text-white flex items-center gap-1.5 transition-colors"
+          className="text-sm font-medium text-gray-600 dark:text-slate-300 hover:text-gray-900 dark:hover:text-white flex items-center gap-1.5"
         >
-          <span>⬅️</span>
-          <span>Kembali ke Kasir</span>
+          <ArrowLeft className="w-4 h-4" />
+          <span>Kembali</span>
         </Link>
 
         <div className="flex gap-2">
-          <Button
-            variant="secondary"
-            size="md"
-            onClick={handleShareWhatsApp}
-            className="font-black bg-emerald-950 text-emerald-400 border-emerald-800 hover:bg-emerald-900"
-          >
-            <span>📱</span>
+          <Button variant="secondary" size="sm" onClick={handleShareWhatsApp}>
+            <Share2 className="w-3.5 h-3.5" />
             <span>Kirim WA</span>
           </Button>
-
-          <Button
-            variant="primary"
-            size="md"
-            onClick={handlePrint}
-            className="font-black bg-emerald-600 hover:bg-emerald-500"
-          >
-            <span>🖨️</span>
-            <span>Cetak Struk</span>
+          <Button variant="primary" size="sm" onClick={handlePrint}>
+            <Printer className="w-3.5 h-3.5" />
+            <span>Cetak</span>
           </Button>
         </div>
       </div>
 
-      {/* Kertas Struk Thermal (58mm - 80mm preview) */}
-      <div className="w-full max-w-sm bg-white text-slate-900 rounded-2xl shadow-2xl p-6 sm:p-8 font-mono text-xs border border-slate-200 print:border-none print:shadow-none print:p-2 print:max-w-none print:w-full print:rounded-none">
-        {/* Header Toko */}
-        <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-400">
-          <h1 className="text-base font-black uppercase tracking-tight text-slate-950">
-            {storeName}
-          </h1>
-          <p className="text-[11px] font-bold text-slate-600">
-            {storeAddress}
-          </p>
-          <p className="text-[11px] font-bold text-slate-600">
-            Telp: {storePhone}
-          </p>
+      <div className="w-full max-w-sm bg-white text-gray-900 rounded-xl shadow-sm p-5 font-mono text-xs border border-gray-200 print:border-none print:shadow-none print:p-2 print:max-w-none print:w-full print:rounded-none">
+        <div className="text-center space-y-0.5 pb-2.5 border-b border-dashed border-gray-400">
+          <h1 className="text-sm font-bold uppercase text-gray-950">{storeName}</h1>
+          {storeAddress && <p className="text-xs text-gray-600">{storeAddress}</p>}
+          {storePhone && <p className="text-xs text-gray-600">Telp: {storePhone}</p>}
         </div>
 
-        {/* Info Transaksi */}
-        <div className="py-3 border-b border-dashed border-slate-400 space-y-1 text-[11px]">
+        <div className="py-2.5 border-b border-dashed border-gray-400 space-y-0.5">
           <div className="flex justify-between">
-            <span className="text-slate-600">No. Nota:</span>
-            <span className="font-black text-slate-950">{sale.invoice_number}</span>
+            <span className="text-gray-600">No. Nota</span>
+            <span className="font-bold">{sale.invoice_number}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Waktu:</span>
-            <span className="font-bold text-slate-800">{formatTanggalWaktu(sale.transaction_date || sale.created_at)}</span>
+            <span className="text-gray-600">Waktu</span>
+            <span>{formatTanggalWaktu(sale.transaction_date || sale.created_at)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Kasir:</span>
-            <span className="font-bold text-slate-800">{sale.cashier?.name || 'Kasir'}</span>
+            <span className="text-gray-600">Kasir</span>
+            <span>{sale.cashier?.name || 'Kasir'}</span>
           </div>
           {sale.customer && (
             <div className="flex justify-between">
-              <span className="text-slate-600">Pelanggan:</span>
-              <span className="font-bold text-slate-800">{sale.customer.name}</span>
+              <span className="text-gray-600">Pelanggan</span>
+              <span>{sale.customer.name}</span>
             </div>
           )}
         </div>
 
-        {/* Rincian Barang Belanja */}
-        <div className="py-3 border-b border-dashed border-slate-400 space-y-2">
+        <div className="py-2.5 border-b border-dashed border-gray-400 space-y-1.5">
           {sale.items.map((item) => (
             <div key={item.id} className="space-y-0.5">
-              <div className="font-black text-slate-900 text-xs truncate">
-                {item.product_name}
-              </div>
-              <div className="flex justify-between text-[11px] text-slate-700">
+              <div className="font-bold text-gray-900 truncate">{item.product_name}</div>
+              <div className="flex justify-between text-gray-700">
                 <span>
                   {item.quantity} {item.unit_name} x {formatRupiah(item.selling_price)}
                 </span>
-                <span className="font-bold tabular-nums">
-                  {formatRupiah(item.subtotal)}
-                </span>
+                <span className="font-bold tabular-nums">{formatRupiah(item.subtotal)}</span>
               </div>
               {item.discount_amount > 0 && (
-                <div className="text-[10px] text-rose-600 font-bold">
-                  Hemat {formatRupiah(item.discount_amount)}
-                </div>
+                <div className="text-xs text-rose-600">Diskon -{formatRupiah(item.discount_amount)}</div>
               )}
             </div>
           ))}
         </div>
 
-        {/* Ringkasan Total & Pembayaran */}
-        <div className="py-3 border-b border-dashed border-slate-400 space-y-1.5 text-xs">
-          <div className="flex justify-between text-slate-700">
-            <span>Subtotal:</span>
+        <div className="py-2.5 border-b border-dashed border-gray-400 space-y-1">
+          <div className="flex justify-between">
+            <span>Subtotal</span>
             <span className="tabular-nums font-bold">{formatRupiah(sale.subtotal)}</span>
           </div>
-
           {sale.discount_amount > 0 && (
-            <div className="flex justify-between text-rose-600 font-bold">
-              <span>Diskon:</span>
+            <div className="flex justify-between text-rose-600">
+              <span>Diskon</span>
               <span className="tabular-nums">-{formatRupiah(sale.discount_amount)}</span>
             </div>
           )}
-
           {sale.points_redeemed_discount > 0 && (
-            <div className="flex justify-between text-rose-600 font-bold">
-              <span>Tukar Poin:</span>
+            <div className="flex justify-between text-rose-600">
+              <span>Potongan Poin</span>
               <span className="tabular-nums">-{formatRupiah(sale.points_redeemed_discount)}</span>
             </div>
           )}
-
           {sale.rounding_amount !== 0 && (
-            <div className="flex justify-between text-slate-700">
-              <span>Pembulatan:</span>
-              <span className="tabular-nums font-bold">
+            <div className="flex justify-between">
+              <span>Pembulatan</span>
+              <span className="tabular-nums">
                 {sale.rounding_amount > 0 ? `+${formatRupiah(sale.rounding_amount)}` : formatRupiah(sale.rounding_amount)}
               </span>
             </div>
           )}
-
-          <div className="flex justify-between text-sm font-black text-slate-950 pt-1 border-t border-slate-200">
-            <span>TOTAL:</span>
+          <div className="flex justify-between text-sm font-bold text-gray-950 pt-1 border-t border-gray-300">
+            <span>TOTAL</span>
             <span className="tabular-nums">{formatRupiah(sale.final_amount)}</span>
           </div>
-
-          {/* Metode Pembayaran */}
-          <div className="pt-2 space-y-1 text-[11px] text-slate-700">
-            <div className="flex justify-between font-bold">
-              <span>Metode Bayar:</span>
+          <div className="pt-1.5 space-y-0.5 text-gray-700">
+            <div className="flex justify-between">
+              <span>Metode</span>
               <span>{sale.payment_method}</span>
             </div>
             {sale.cash_received && sale.cash_received > 0 && (
               <div className="flex justify-between">
-                <span>Tunai Diterima:</span>
+                <span>Tunai</span>
                 <span className="tabular-nums">{formatRupiah(sale.cash_received)}</span>
               </div>
             )}
             {sale.change_amount !== null && sale.change_amount !== undefined && sale.change_amount > 0 && (
-              <div className="flex justify-between font-black text-slate-900">
-                <span>Kembalian:</span>
+              <div className="flex justify-between font-bold text-gray-900">
+                <span>Kembalian</span>
                 <span className="tabular-nums">{formatRupiah(sale.change_amount)}</span>
               </div>
             )}
           </div>
         </div>
 
-        {/* Footer Nota */}
-        <div className="pt-4 text-center space-y-1.5 text-[10px] text-slate-500 font-sans">
-          <p className="font-bold">{receiptFooter}</p>
-          <p className="font-black text-slate-600">Terima Kasih Atas Kunjungan Anda!</p>
-          <p className="text-[9px] text-slate-400">Didukung oleh Grossmart POS</p>
+        <div className="pt-3 text-center space-y-1 text-xs text-gray-500 font-sans">
+          <p>{receiptFooter}</p>
         </div>
       </div>
     </div>

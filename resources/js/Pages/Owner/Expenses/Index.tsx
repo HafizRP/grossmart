@@ -3,15 +3,18 @@ import { router } from '@inertiajs/react';
 import { OwnerLayout } from '@/Layouts/OwnerLayout';
 import { Modal } from '@/Components/UI/Modal';
 import { Button } from '@/Components/UI/Button';
+import { Card, PageHeader, StatCard } from '@/Components/UI/Card';
+import { Badge } from '@/Components/UI/Badge';
 import { formatRupiah } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
 import { useToast } from '@/Components/UI/Toast';
+import { Plus, Trash2 } from 'lucide-react';
 
 interface ExpenseItem {
   id: number;
   category: string;
   amount: number;
-  source: 'DRAWER' | 'OWNER';
+  source: 'CASHIER_DRAWER' | 'OWNER_FUNDS' | 'DRAWER' | 'OWNER';
   note?: string | null;
   created_at: string;
   shift?: {
@@ -50,7 +53,7 @@ export default function ExpensesIndex({
   const [modalOpen, setModalOpen] = useState(false);
   const [category, setCategory] = useState(categories[0] || 'Lain-lain');
   const [amount, setAmount] = useState<number>(0);
-  const [source, setSource] = useState<'DRAWER' | 'OWNER'>('DRAWER');
+  const [source, setSource] = useState<'CASHIER_DRAWER' | 'OWNER_FUNDS'>('CASHIER_DRAWER');
   const [note, setNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -105,162 +108,140 @@ export default function ExpensesIndex({
     }
   };
 
+  const inputClass =
+    'w-full h-10 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-sm text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none';
+
   return (
-    <OwnerLayout title="Biaya Operasional Toko - Grossmart">
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Biaya & Pengeluaran Toko
-            </h1>
-            <p className="text-sm font-bold text-slate-400 mt-1">
-              Catat pengeluaran harian seperti token listrik, kresek, bensin kulakan, dan iuran lingkungan.
-            </p>
-          </div>
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => {
-              sound.playClick();
-              setAmount(0);
-              setNote('');
-              setModalOpen(true);
-            }}
-            className="font-black text-sm"
-          >
-            + Catat Pengeluaran
-          </Button>
+    <OwnerLayout title="Biaya Operasional">
+      <div className="space-y-4">
+        <PageHeader
+          title="Biaya & Pengeluaran Toko"
+          description="Catat pengeluaran harian seperti listrik, kantong plastik, bensin, dan kebutuhan operasional lainnya."
+          actions={
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                sound.playClick();
+                setAmount(0);
+                setNote('');
+                setModalOpen(true);
+              }}
+            >
+              <Plus className="w-4 h-4" />
+              <span>Catat Pengeluaran</span>
+            </Button>
+          }
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <StatCard
+            label="Total Biaya Bulan Ini"
+            value={formatRupiah(summary.monthly_total)}
+            tone="danger"
+            footer={<span>Mengurangi laba kotor toko</span>}
+          />
+          <StatCard
+            label="Diambil dari Laci Kasir"
+            value={formatRupiah(summary.drawer_total)}
+            tone="warning"
+            footer={<span>Mengurangi uang fisik di kasir</span>}
+          />
+          <StatCard
+            label="Uang Pribadi Pemilik"
+            value={formatRupiah(summary.owner_total)}
+            tone="default"
+            footer={<span>Dibayar langsung oleh pemilik</span>}
+          />
         </div>
 
-        {/* Kartu Ringkasan */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Total Beban Bulan Ini</span>
-            <div className="text-2xl sm:text-3xl font-black text-rose-400 mt-2">
-              {formatRupiah(summary.monthly_total)}
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Mengurangi laba kotor</span>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Diambil dari Laci Kasir</span>
-            <div className="text-2xl sm:text-3xl font-black text-amber-400 mt-2">
-              {formatRupiah(summary.drawer_total)}
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Mempengaruhi uang fisik kasir</span>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Dari Kantong Pemilik</span>
-            <div className="text-2xl sm:text-3xl font-black text-white mt-2">
-              {formatRupiah(summary.owner_total)}
-            </div>
-            <span className="text-xs text-slate-500 font-bold mt-1 block">Dana pribadi pemilik warung</span>
-          </div>
-        </div>
-
-        {/* Filter Bar */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap gap-3 items-center justify-between">
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => handleFilter('source', '')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-                !filters.source ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'
-              }`}
-            >
-              Semua Sumber Dana
-            </button>
-            <button
-              type="button"
-              onClick={() => handleFilter('source', 'DRAWER')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-                filters.source === 'DRAWER' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300'
-              }`}
-            >
-              Kas Laci Kasir
-            </button>
-            <button
-              type="button"
-              onClick={() => handleFilter('source', 'OWNER')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${
-                filters.source === 'OWNER' ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-300'
-              }`}
-            >
-              Uang Pemilik
-            </button>
+        {/* Filter */}
+        <Card padding="sm" className="flex flex-wrap gap-2 items-center justify-between">
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { value: '', label: 'Semua Sumber' },
+              { value: 'CASHIER_DRAWER', label: 'Laci Kasir' },
+              { value: 'OWNER_FUNDS', label: 'Uang Pemilik' },
+            ].map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                onClick={() => handleFilter('source', item.value)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                  (filters.source === 'DRAWER' ? 'CASHIER_DRAWER' : filters.source === 'OWNER' ? 'OWNER_FUNDS' : filters.source || '') === item.value
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
 
           <select
             value={filters.category || ''}
             onChange={(e) => handleFilter('category', e.target.value)}
-            className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white"
+            className="h-9 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-xs text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none"
           >
-            <option value="">-- Semua Kategori Biaya --</option>
+            <option value="">Semua Kategori</option>
             {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
+              <option key={c} value={c}>{c}</option>
             ))}
           </select>
-        </div>
+        </Card>
 
-        {/* Tabel Data Biaya */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        {/* Tabel */}
+        <Card padding="none" className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-slate-800 bg-slate-950/50 text-[11px] font-black uppercase tracking-wider text-slate-400">
-                  <th className="py-4 px-4">Tanggal & Waktu</th>
-                  <th className="py-4 px-4">Kategori Pengeluaran</th>
-                  <th className="py-4 px-4">Keterangan / Keperluan</th>
-                  <th className="py-4 px-4">Sumber Dana</th>
-                  <th className="py-4 px-4 text-right">Nominal</th>
-                  <th className="py-4 px-4 text-center">Aksi</th>
+                <tr className="border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-950/80 text-xs font-semibold text-gray-600 dark:text-slate-400">
+                  <th className="py-3 px-4">Tanggal &amp; Waktu</th>
+                  <th className="py-3 px-4">Kategori</th>
+                  <th className="py-3 px-4">Keterangan</th>
+                  <th className="py-3 px-4">Sumber Dana</th>
+                  <th className="py-3 px-4 text-right">Nominal</th>
+                  <th className="py-3 px-4 text-center">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 text-sm">
+              <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {expenses.data.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-slate-500 font-bold">
+                    <td colSpan={6} className="py-10 text-center text-sm text-gray-500 dark:text-slate-400">
                       Belum ada catatan pengeluaran biaya operasional.
                     </td>
                   </tr>
                 ) : (
                   expenses.data.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="py-4 px-4 text-xs text-slate-300 font-mono">
+                    <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-4 text-xs text-gray-500 dark:text-slate-400">
                         {new Date(item.created_at).toLocaleString('id-ID')}
                       </td>
-                      <td className="py-4 px-4 font-black text-white">{item.category}</td>
-                      <td className="py-4 px-4 text-slate-300 text-xs">
+                      <td className="py-3 px-4 font-semibold text-gray-900 dark:text-slate-100">{item.category}</td>
+                      <td className="py-3 px-4 text-gray-700 dark:text-slate-300">
                         {item.note || '-'}
                         {item.shift?.cashier && (
-                          <span className="block text-[11px] text-slate-500 mt-0.5">
+                          <span className="block text-xs text-gray-500 dark:text-slate-400 mt-0.5">
                             Kasir: {item.shift.cashier.name}
                           </span>
                         )}
                       </td>
-                      <td className="py-4 px-4">
-                        {item.source === 'DRAWER' ? (
-                          <span className="px-2.5 py-1 text-xs font-black rounded-lg bg-amber-950 text-amber-400 border border-amber-800">
-                            Kas Laci Kasir
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-1 text-xs font-black rounded-lg bg-blue-950 text-blue-400 border border-blue-800">
-                            Dompet Pemilik
-                          </span>
-                        )}
+                      <td className="py-3 px-4">
+                        <Badge variant={item.source === 'CASHIER_DRAWER' || item.source === 'DRAWER' ? 'warning' : 'info'}>
+                          {item.source === 'CASHIER_DRAWER' || item.source === 'DRAWER' ? 'Laci Kasir' : 'Uang Pemilik'}
+                        </Badge>
                       </td>
-                      <td className="py-4 px-4 text-right font-black text-rose-400 font-mono text-base">
+                      <td className="py-3 px-4 text-right font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
                         {formatRupiah(item.amount)}
                       </td>
-                      <td className="py-4 px-4 text-center">
+                      <td className="py-3 px-4 text-center">
                         <button
                           type="button"
                           onClick={() => handleDelete(item)}
-                          className="text-slate-500 hover:text-rose-400 text-xs font-bold px-2 py-1 rounded transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                          title="Hapus catatan"
                         >
-                          Hapus
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </td>
                     </tr>
@@ -269,36 +250,34 @@ export default function ExpensesIndex({
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
 
-        {/* Modal Catat Biaya */}
+        {/* Modal Tambah Biaya */}
         <Modal
           isOpen={modalOpen}
           onClose={() => setModalOpen(false)}
-          title="Catat Pengeluaran Biaya Toko"
-          maxWidth="md"
+          title="Catat Pengeluaran Operasional"
+          maxWidth="sm"
         >
-          <form onSubmit={handleSave} className="space-y-4">
+          <form onSubmit={handleSave} className="space-y-3.5 text-gray-900 dark:text-slate-100">
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
                 Kategori Pengeluaran
               </label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"
+                className={inputClass}
                 required
               >
                 {categories.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
+                  <option key={c} value={c}>{c}</option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
                 Nominal Biaya (Rp)
               </label>
               <input
@@ -306,62 +285,62 @@ export default function ExpensesIndex({
                 min="100"
                 step="100"
                 placeholder="0"
-                value={amount}
+                value={amount || ''}
                 onChange={(e) => setAmount(parseInt(e.target.value) || 0)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-xl font-black text-rose-400 font-mono focus:outline-none focus:border-rose-500"
+                className="w-full h-11 bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg px-3 text-base font-bold text-rose-600 dark:text-rose-400 tabular-nums focus:border-emerald-600 focus:outline-none"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Sumber Dana Pengeluaran
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Sumber Dana
               </label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setSource('DRAWER')}
-                  className={`py-3 rounded-xl font-black text-xs border transition-all ${
-                    source === 'DRAWER'
-                      ? 'bg-amber-600 text-white border-amber-500'
-                      : 'bg-slate-800 text-slate-300 border-slate-700'
+                  onClick={() => setSource('CASHIER_DRAWER')}
+                  className={`py-2.5 px-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                    source === 'CASHIER_DRAWER'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 border-gray-300 dark:border-slate-700 hover:bg-gray-50'
                   }`}
                 >
-                  💵 Kas Laci Kasir (Kurangi Fisik)
+                  Laci Kasir
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSource('OWNER')}
-                  className={`py-3 rounded-xl font-black text-xs border transition-all ${
-                    source === 'OWNER'
-                      ? 'bg-blue-600 text-white border-blue-500'
-                      : 'bg-slate-800 text-slate-300 border-slate-700'
+                  onClick={() => setSource('OWNER_FUNDS')}
+                  className={`py-2.5 px-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                    source === 'OWNER_FUNDS'
+                      ? 'bg-emerald-600 text-white border-emerald-600'
+                      : 'bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-300 border-gray-300 dark:border-slate-700 hover:bg-gray-50'
                   }`}
                 >
-                  👤 Uang Pribadi Pemilik
+                  Uang Pemilik
                 </button>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Keterangan / Keperluan
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Keterangan
               </label>
               <input
                 type="text"
-                placeholder="Misal: Beli token listrik PLN 50rb"
+                placeholder="Contoh: Token listrik PLN 50rb"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500"
+                className={inputClass}
               />
             </div>
 
-            <div className="flex justify-end gap-3 pt-3">
-              <Button variant="secondary" onClick={() => setModalOpen(false)}>
+            <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-slate-800">
+              <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
                 Batal
               </Button>
-              <Button variant="primary" type="submit" disabled={submitting} className="font-black">
-                {submitting ? 'Menyimpan...' : 'Simpan Biaya'}
+              <Button variant="primary" size="sm" type="submit" isLoading={submitting}>
+                Simpan Biaya
               </Button>
             </div>
           </form>

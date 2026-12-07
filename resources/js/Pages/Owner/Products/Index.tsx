@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { router } from '@inertiajs/react';
+import axios from 'axios';
 import { OwnerLayout } from '@/Layouts/OwnerLayout';
 import { Modal } from '@/Components/UI/Modal';
 import { Button } from '@/Components/UI/Button';
-import { Input } from '@/Components/UI/Input';
+import { Card, PageHeader } from '@/Components/UI/Card';
+import { Badge } from '@/Components/UI/Badge';
 import { formatRupiah } from '@/Utils/format';
 import { sound } from '@/Utils/sound';
 import { useToast } from '@/Components/UI/Toast';
+import { Plus, Search, Barcode, Edit3, Trash2, RotateCcw, Printer, Image as ImageIcon, Upload, Globe, X, Package, Loader2 } from 'lucide-react';
 
 export interface OwnerProduct {
   id: number;
@@ -16,7 +19,8 @@ export interface OwnerProduct {
   category_id?: number | null;
   category_name?: string | null;
   unit: string;
-  cost_price: number; // Tampil khusus akun pemilik
+  image_url?: string | null;
+  cost_price: number;
   selling_price: number;
   wholesale_price?: number | null;
   wholesale_min_qty?: number | null;
@@ -49,12 +53,10 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
 
-  // State Modal Tambah/Edit
   const [isFormModalOpen, setIsFormModalOpen] = useState<boolean>(false);
   const [editingProduct, setEditingProduct] = useState<OwnerProduct | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Form State
   const [formName, setFormName] = useState<string>('');
   const [formSku, setFormSku] = useState<string>('');
   const [formBarcode, setFormBarcode] = useState<string>('');
@@ -67,8 +69,28 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
   const [formStock, setFormStock] = useState<number>(0);
   const [formMinStockAlert, setFormMinStockAlert] = useState<number>(5);
 
-  // Modal Label Barcode
+  const [formImageFile, setFormImageFile] = useState<File | null>(null);
+  const [formImagePreview, setFormImagePreview] = useState<string | null>(null);
+  const [formImageSourceUrl, setFormImageSourceUrl] = useState<string>('');
+  const [formRemoveImage, setFormRemoveImage] = useState<boolean>(false);
+  const [isImageSearchOpen, setIsImageSearchOpen] = useState<boolean>(false);
+  const [imageSearchQuery, setImageSearchQuery] = useState<string>('');
+  const [imageSearchResults, setImageSearchResults] = useState<Array<{ url: string; thumb: string }>>([]);
+  const [isSearchingImages, setIsSearchingImages] = useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [barcodePrintProduct, setBarcodePrintProduct] = useState<OwnerProduct | null>(null);
+
+  const resetImageState = (existingUrl?: string | null, defaultQuery = '') => {
+    setFormImageFile(null);
+    setFormImagePreview(existingUrl || null);
+    setFormImageSourceUrl('');
+    setFormRemoveImage(false);
+    setIsImageSearchOpen(false);
+    setImageSearchQuery(defaultQuery);
+    setImageSearchResults([]);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const openCreateModal = () => {
     sound.playClick();
@@ -77,13 +99,14 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
     setFormSku(`PRD-${Date.now().toString().slice(-6)}`);
     setFormBarcode('');
     setFormCategoryId(categories[0]?.id || null);
-    setFormUnit('Pcs');
+    setFormUnit('pcs');
     setFormCostPrice(0);
     setFormSellingPrice(0);
     setFormWholesalePrice(0);
     setFormWholesaleMinQty(0);
     setFormStock(10);
     setFormMinStockAlert(5);
+    resetImageState(null, '');
     setIsFormModalOpen(true);
   };
 
@@ -101,11 +124,56 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
     setFormWholesaleMinQty(p.wholesale_min_qty || 0);
     setFormStock(p.current_stock);
     setFormMinStockAlert(p.min_stock_alert);
+    resetImageState(p.image_url, p.name);
     setIsFormModalOpen(true);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast.warning('Ukuran gambar maksimal 2 MB');
+      sound.playError();
+      return;
+    }
+    setFormImageFile(file);
+    setFormImageSourceUrl('');
+    setFormRemoveImage(false);
+    setFormImagePreview(URL.createObjectURL(file));
+  };
+
+  const handleSearchWebImages = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? (imageSearchQuery.trim() || formName.trim())).trim();
+    if (q.length < 2) {
+      toast.warning('Isi nama barang terlebih dahulu untuk mencari gambar');
+      sound.playError();
+      return;
+    }
+
+    setImageSearchQuery(q);
+    setIsImageSearchOpen(true);
+    setIsSearchingImages(true);
+    sound.playClick();
+
+    try {
+      const { data } = await axios.get<{ images: Array<{ url: string; thumb: string }>; message?: string }>(
+        '/owner/products/image-search',
+        { params: { q } }
+      );
+      setImageSearchResults(data.images || []);
+      if (!data.images?.length) {
+        toast.info(data.message || 'Gambar tidak ditemukan, coba kata kunci lain');
+      }
+    } catch {
+      toast.error('Gagal mencari gambar dari web');
+    } finally {
+      setIsSearchingImages(false);
+    }
   };
 
   const handleSaveProduct = (e: React.FormEvent) => {
     e.preventDefault();
+
     if (!formName.trim() || formSellingPrice <= 0) {
       toast.warning('Nama barang dan harga jual wajib diisi');
       sound.playError();
@@ -115,7 +183,7 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
     setIsSubmitting(true);
     sound.playClick();
 
-    const payload = {
+    const payload: Record<string, string | number | File | null> = {
       name: formName,
       sku: formSku,
       barcode: formBarcode.trim() || null,
@@ -127,30 +195,47 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
       wholesale_min_qty: formWholesaleMinQty > 0 ? formWholesaleMinQty : null,
       current_stock: formStock,
       min_stock_alert: formMinStockAlert,
+      remove_image: formRemoveImage ? 1 : 0,
     };
 
+    if (formImageFile) {
+      payload.image = formImageFile;
+    } else if (formImageSourceUrl) {
+      payload.image_source_url = formImageSourceUrl;
+    }
+
     if (editingProduct) {
-      router.put(`/owner/products/${editingProduct.id}`, payload, {
-        onSuccess: () => {
-          setIsSubmitting(false);
-          setIsFormModalOpen(false);
-          toast.success('Data produk berhasil diperbarui');
-        },
-        onError: () => {
-          setIsSubmitting(false);
-          toast.error('Gagal memperbarui produk');
-        },
-      });
+      router.post(
+        `/owner/products/${editingProduct.id}`,
+        { ...payload, _method: 'put' },
+        {
+          forceFormData: true,
+          onSuccess: () => {
+            setIsSubmitting(false);
+            setIsFormModalOpen(false);
+            toast.success('Data produk berhasil diperbarui');
+          },
+          onError: (errors) => {
+            setIsSubmitting(false);
+            sound.playError();
+            const firstErr = Object.values(errors)[0];
+            toast.error(typeof firstErr === 'string' ? firstErr : 'Gagal memperbarui produk');
+          },
+        }
+      );
     } else {
       router.post('/owner/products', payload, {
+        forceFormData: true,
         onSuccess: () => {
           setIsSubmitting(false);
           setIsFormModalOpen(false);
           toast.success('Produk baru berhasil ditambahkan');
         },
-        onError: () => {
+        onError: (errors) => {
           setIsSubmitting(false);
-          toast.error('Gagal menambahkan produk');
+          sound.playError();
+          const firstErr = Object.values(errors)[0];
+          toast.error(typeof firstErr === 'string' ? firstErr : 'Gagal menambahkan produk');
         },
       });
     }
@@ -186,94 +271,83 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
     return true;
   });
 
+  const inputClass =
+    'w-full h-10 px-3 text-sm bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none';
+
   return (
-    <OwnerLayout title="Katalog Produk & Stok - Grossmart" userName={user_name}>
-      <div className="space-y-6">
-        {/* Header & Aksi Tambah */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-900 p-6 rounded-3xl border border-slate-800 shadow-xl">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Katalog Produk & Stok Barang
-            </h2>
-            <p className="text-sm font-bold text-slate-400 mt-1">
-              Kelola daftar barang, barcode, modal HPP rahasia, harga eceran, dan harga grosir.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="primary"
-              size="lg"
-              soundFeedback="click"
-              onClick={openCreateModal}
-              className="text-base sm:text-lg font-black"
-            >
-              + Tambah Barang Baru
+    <OwnerLayout title="Daftar Produk" userName={user_name}>
+      <div className="space-y-4">
+        <PageHeader
+          title="Daftar Produk & Stok"
+          description="Kelola nama barang, barcode, harga modal, harga eceran, dan harga grosir."
+          actions={
+            <Button variant="primary" size="sm" soundFeedback="click" onClick={openCreateModal}>
+              <Plus className="w-4 h-4" />
+              <span>Tambah Produk</span>
             </Button>
-          </div>
+          }
+        />
+
+        {/* Tab */}
+        <div className="flex items-center border-b border-gray-200 dark:border-slate-800">
+          <button
+            type="button"
+            onClick={() => setActiveTab('active')}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+              activeTab === 'active'
+                ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400'
+                : 'border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'
+            }`}
+          >
+            Produk Aktif ({products.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('trash')}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+              activeTab === 'trash'
+                ? 'border-rose-600 text-rose-600 dark:text-rose-400'
+                : 'border-transparent text-gray-500 dark:text-slate-400 hover:text-gray-800 dark:hover:text-slate-200'
+            }`}
+          >
+            Tempat Sampah ({trashed_products.length})
+          </button>
         </div>
 
-        {/* Tab Aktif vs Tempat Sampah (Recycle Bin) */}
-        <div className="flex items-center justify-between border-b border-slate-800">
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab('active')}
-              className={`px-5 py-3 font-black text-base border-b-4 transition-colors cursor-pointer ${
-                activeTab === 'active'
-                  ? 'border-emerald-500 text-emerald-400'
-                  : 'border-transparent text-slate-400 hover:text-white'
-              }`}
-            >
-              Daftar Barang Aktif ({products.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('trash')}
-              className={`px-5 py-3 font-black text-base border-b-4 transition-colors cursor-pointer ${
-                activeTab === 'trash'
-                  ? 'border-rose-500 text-rose-400'
-                  : 'border-transparent text-slate-400 hover:text-white'
-              }`}
-            >
-              Tempat Sampah ({trashed_products.length})
-            </button>
-          </div>
-        </div>
-
-        {/* Filter Pencarian & Kategori */}
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="flex-1">
+        {/* Pencarian & Filter */}
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+          <div className="relative w-full lg:w-80 xl:w-96 shrink-0">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama barang / barcode / SKU..."
-              className="w-full min-h-[50px] px-4 text-base font-bold border-2 border-slate-700 rounded-2xl focus:border-emerald-500 bg-slate-900 text-white placeholder-slate-500 focus:outline-none"
+              placeholder="Cari nama barang, barcode, atau kode SKU..."
+              className="w-full h-10 pl-9 pr-3 text-sm bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg text-gray-900 dark:text-slate-100 placeholder-gray-400 focus:border-emerald-600 focus:outline-none"
             />
           </div>
 
-          <div className="flex gap-2 overflow-x-auto">
+          <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setSelectedCategory(null)}
-              className={`px-4 py-2.5 rounded-xl font-bold text-sm border-2 cursor-pointer transition-all ${
+              className={`h-10 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                 selectedCategory === null
-                  ? 'bg-emerald-600 text-white border-emerald-500 shadow-md'
-                  : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-800 hover:bg-gray-50 dark:hover:bg-slate-800'
               }`}
             >
-              Semua Kategori
+              Semua
             </button>
             {categories.map((c) => (
               <button
                 key={c.id}
                 type="button"
                 onClick={() => setSelectedCategory(c.id)}
-                className={`px-4 py-2.5 rounded-xl font-bold text-sm border-2 whitespace-nowrap cursor-pointer transition-all ${
+                className={`h-10 px-3 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                   selectedCategory === c.id
-                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-md'
-                    : 'bg-slate-900 text-slate-300 border-slate-700 hover:bg-slate-800'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-white dark:bg-slate-900 text-gray-600 dark:text-slate-300 border-gray-200 dark:border-slate-800 hover:bg-gray-50 dark:hover:bg-slate-800'
                 }`}
               >
                 {c.name}
@@ -282,112 +356,124 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
           </div>
         </div>
 
-        {/* Mode Tabel (Tablet & Desktop: md:block) */}
-        <div className="hidden md:block bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden shadow-xl">
+        {/* Tabel Desktop */}
+        <Card padding="none" className="hidden md:block overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="bg-slate-950/80 text-slate-400 text-xs sm:text-sm font-black uppercase tracking-wider border-b border-slate-800">
-                  <th className="p-4">Barang / SKU</th>
-                  <th className="p-4">Kategori</th>
-                  <th className="p-4">Harga Kulak</th>
-                  <th className="p-4">Harga Jual</th>
-                  <th className="p-4">Grosir</th>
-                  <th className="p-4">Sisa Stok</th>
-                  <th className="p-4 text-right">Tindakan</th>
+                <tr className="bg-gray-50 dark:bg-slate-950/80 text-gray-600 dark:text-slate-400 text-xs font-semibold border-b border-gray-200 dark:border-slate-800">
+                  <th className="py-3 px-4">Produk / SKU</th>
+                  <th className="py-3 px-4">Kategori</th>
+                  <th className="py-3 px-4">Harga Modal</th>
+                  <th className="py-3 px-4">Harga Jual</th>
+                  <th className="py-3 px-4">Grosir</th>
+                  <th className="py-3 px-4">Sisa Stok</th>
+                  <th className="py-3 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 text-sm font-bold text-slate-200">
+              <tbody className="divide-y divide-gray-100 dark:divide-slate-800">
                 {filteredProducts.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-12 text-center text-gray-400 font-bold">
-                      Tidak ada data barang yang sesuai
+                    <td colSpan={7} className="p-10 text-center text-sm text-gray-500 dark:text-slate-400">
+                      Tidak ada produk yang sesuai pencarian.
                     </td>
                   </tr>
                 ) : (
                   filteredProducts.map((p) => (
-                    <tr key={p.id} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="p-4">
-                        <span className="font-black text-base text-white block leading-tight">
-                          {p.name}
-                        </span>
-                        <span className="text-xs font-mono text-slate-400">
-                          SKU: {p.sku} {p.barcode ? `| Barcode: ${p.barcode}` : ''}
-                        </span>
+                    <tr key={p.id} className="hover:bg-gray-50 dark:hover:bg-slate-800/40 transition-colors">
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-3">
+                          {p.image_url ? (
+                            <img
+                              src={p.image_url}
+                              alt={p.name}
+                              className="w-10 h-10 rounded-lg object-cover border border-gray-200 dark:border-slate-700 shrink-0 bg-gray-100 dark:bg-slate-800"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 flex items-center justify-center text-gray-400 shrink-0">
+                              <Package className="w-4 h-4" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <span className="font-semibold text-gray-900 dark:text-slate-100 block leading-tight">
+                              {p.name}
+                            </span>
+                            <span className="text-xs text-gray-500 dark:text-slate-400">
+                              {p.sku}{p.barcode && p.barcode !== p.sku ? ` • ${p.barcode}` : ''}
+                            </span>
+                          </div>
+                        </div>
                       </td>
 
-                      <td className="p-4">
-                        <span className="px-2.5 py-1 rounded-lg text-xs font-black bg-slate-800 text-slate-300 border border-slate-700">
-                          {p.category_name || '-'}
-                        </span>
+                      <td className="py-3 px-4">
+                        <Badge variant="neutral">{p.category_name || '-'}</Badge>
                       </td>
 
-                      <td className="p-4 font-extrabold text-slate-400">
+                      <td className="py-3 px-4 text-gray-600 dark:text-slate-400 tabular-nums">
                         {formatRupiah(p.cost_price)}
                       </td>
 
-                      <td className="p-4 font-black text-emerald-700 text-base">
+                      <td className="py-3 px-4 font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                         {formatRupiah(p.selling_price)} / {p.unit}
                       </td>
 
-                      <td className="p-4">
+                      <td className="py-3 px-4 text-xs tabular-nums">
                         {p.wholesale_price && p.wholesale_min_qty ? (
-                          <span className="text-xs font-bold text-blue-700 block">
-                            ≥ {p.wholesale_min_qty}: {formatRupiah(p.wholesale_price)}
+                          <span className="text-sky-700 dark:text-sky-400 font-medium">
+                            Min {p.wholesale_min_qty}: {formatRupiah(p.wholesale_price)}
                           </span>
                         ) : (
-                          <span className="text-xs text-gray-400">-</span>
+                          <span className="text-gray-400">-</span>
                         )}
                       </td>
 
-                      <td className="p-4">
-                        <span
-                          className={`px-2.5 py-1 rounded-lg text-xs font-black ${
+                      <td className="py-3 px-4">
+                        <Badge
+                          variant={
                             p.current_stock <= 0
-                              ? 'bg-rose-100 text-rose-800'
+                              ? 'danger'
                               : p.current_stock <= p.min_stock_alert
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}
+                              ? 'warning'
+                              : 'success'
+                          }
                         >
                           {p.current_stock} {p.unit}
-                        </span>
+                        </Badge>
                       </td>
 
-                      <td className="p-4 text-right space-x-1.5 whitespace-nowrap">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
                         {activeTab === 'active' ? (
-                          <>
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => setBarcodePrintProduct(p)}
-                              className="min-h-[44px] px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-black border border-slate-300 cursor-pointer transition-all"
-                              title="Cetak label barcode rak"
+                              className="p-1.5 rounded-lg bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 text-gray-600 dark:text-slate-300 transition-colors cursor-pointer"
+                              title="Cetak label barcode"
                             >
-                              🏷️ Barcode
+                              <Barcode className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => openEditModal(p)}
-                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-black border border-blue-300 cursor-pointer transition-all"
+                              className="p-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-700 dark:text-sky-400 transition-colors cursor-pointer"
+                              title="Ubah data"
                             >
-                              ✏️ Ubah
+                              <Edit3 className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteProduct(p)}
-                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-black border border-rose-300 cursor-pointer transition-all"
+                              className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-600 dark:text-rose-400 transition-colors cursor-pointer"
+                              title="Hapus ke tempat sampah"
                             >
-                              🗑️ Hapus
+                              <Trash2 className="w-4 h-4" />
                             </button>
-                          </>
+                          </div>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleRestoreProduct(p)}
-                            className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer transition-all"
-                          >
-                            ♻️ Pulihkan
-                          </button>
+                          <Button variant="secondary" size="sm" onClick={() => handleRestoreProduct(p)}>
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Pulihkan</span>
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -396,148 +482,298 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
 
-        {/* Mode Kartu Sentuh Responsif (Khusus Ponsel: md:hidden) */}
+        {/* Tampilan Mobile */}
         <div className="md:hidden space-y-2.5">
           {filteredProducts.length === 0 ? (
-            <div className="p-8 text-center bg-slate-900 rounded-2xl border border-slate-800 text-slate-500 font-bold">
-              Tidak ada data barang yang sesuai
-            </div>
+            <Card className="text-center text-sm text-gray-500 dark:text-slate-400 py-8">
+              Tidak ada produk yang sesuai pencarian.
+            </Card>
           ) : (
             filteredProducts.map((p) => (
-              <div key={p.id} className="p-4 bg-slate-900 rounded-2xl border border-slate-800 shadow-lg space-y-3">
+              <Card key={p.id} padding="sm" className="space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h4 className="text-base font-black text-white leading-snug">{p.name}</h4>
-                    <span className="text-xs font-mono text-slate-400">SKU: {p.sku} {p.barcode ? `• Barcode: ${p.barcode}` : ''}</span>
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    {p.image_url ? (
+                      <img
+                        src={p.image_url}
+                        alt={p.name}
+                        className="w-10 h-10 rounded-lg object-cover border border-gray-200 dark:border-slate-700 shrink-0 bg-gray-100 dark:bg-slate-800"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-slate-800 border border-gray-200 dark:border-slate-700 flex items-center justify-center text-gray-400 shrink-0">
+                        <Package className="w-4 h-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-sm font-semibold text-gray-900 dark:text-slate-100 truncate">{p.name}</h4>
+                      <span className="text-xs text-gray-500 dark:text-slate-400">
+                        {p.sku}{p.barcode && p.barcode !== p.sku ? ` • ${p.barcode}` : ''}
+                      </span>
+                    </div>
                   </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-xl text-xs font-black shrink-0 ${
+                  <Badge
+                    variant={
                       p.current_stock <= 0
-                        ? 'bg-rose-950 text-rose-300 border border-rose-800'
+                        ? 'danger'
                         : p.current_stock <= p.min_stock_alert
-                        ? 'bg-amber-950 text-amber-300 border border-amber-800'
-                        : 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                    }`}
+                        ? 'warning'
+                        : 'success'
+                    }
                   >
                     {p.current_stock} {p.unit}
+                  </Badge>
+                </div>
+
+                <div className="flex justify-between items-baseline pt-2 border-t border-gray-100 dark:border-slate-800 text-xs">
+                  <span className="text-gray-500 dark:text-slate-400 tabular-nums">Modal: {formatRupiah(p.cost_price)}</span>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                    {formatRupiah(p.selling_price)} / {p.unit}
                   </span>
                 </div>
 
-                <div className="flex justify-between items-baseline pt-2 border-t border-slate-800">
-                  <span className="text-xs font-bold text-slate-400">Modal: {formatRupiah(p.cost_price)}</span>
-                  <span className="text-lg font-black text-emerald-400">{formatRupiah(p.selling_price)} / {p.unit}</span>
-                </div>
-
-                <div className="flex items-center gap-2 pt-1 border-t border-slate-800">
+                <div className="flex items-center gap-1.5 pt-2 border-t border-gray-100 dark:border-slate-800">
                   {activeTab === 'active' ? (
                     <>
-                      <button
-                        type="button"
-                        onClick={() => setBarcodePrintProduct(p)}
-                        className="flex-1 min-h-[44px] px-2 py-2 rounded-xl bg-slate-800 font-black text-xs text-slate-300 border border-slate-700 hover:bg-slate-700 flex items-center justify-center gap-1"
-                      >
-                        🏷️ Barcode
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(p)}
-                        className="flex-1 min-h-[44px] px-2 py-2 rounded-xl bg-blue-950 font-black text-xs text-blue-300 border border-blue-800 hover:bg-blue-900 flex items-center justify-center gap-1"
-                      >
-                        ✏️ Ubah
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteProduct(p)}
-                        className="flex-1 min-h-[44px] px-2 py-2 rounded-xl bg-rose-950 font-black text-xs text-rose-300 border border-rose-800 hover:bg-rose-900 flex items-center justify-center gap-1"
-                      >
-                        🗑️ Hapus
-                      </button>
+                      <Button variant="secondary" size="sm" className="flex-1" onClick={() => setBarcodePrintProduct(p)}>
+                        <Barcode className="w-3.5 h-3.5" />
+                        <span>Barcode</span>
+                      </Button>
+                      <Button variant="secondary" size="sm" className="flex-1" onClick={() => openEditModal(p)}>
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Ubah</span>
+                      </Button>
+                      <Button variant="danger" size="sm" className="flex-1" onClick={() => handleDeleteProduct(p)}>
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus</span>
+                      </Button>
                     </>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleRestoreProduct(p)}
-                      className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center gap-1"
-                    >
-                      ♻️ Pulihkan Data
-                    </button>
+                    <Button variant="primary" size="sm" fullWidth onClick={() => handleRestoreProduct(p)}>
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Pulihkan Produk</span>
+                    </Button>
                   )}
                 </div>
-              </div>
+              </Card>
             ))
           )}
         </div>
       </div>
 
-      {/* Modal Tambah / Edit Produk */}
+      {/* Modal Tambah / Ubah Produk */}
       <Modal
         isOpen={isFormModalOpen}
         onClose={() => setIsFormModalOpen(false)}
         title={editingProduct ? 'Ubah Data Produk' : 'Tambah Produk Baru'}
-        maxWidth="xl"
+        maxWidth="lg"
         footer={
-          <div className="flex justify-end gap-3 w-full">
-            <Button
-              variant="secondary"
-              size="lg"
-              soundFeedback="click"
-              onClick={() => setIsFormModalOpen(false)}
-            >
+          <div className="flex justify-end gap-2 w-full">
+            <Button variant="secondary" size="sm" onClick={() => setIsFormModalOpen(false)}>
               Batal
             </Button>
-            <Button
-              variant="primary"
-              size="lg"
-              isLoading={isSubmitting}
-              soundFeedback="chime"
-              onClick={handleSaveProduct}
-              className="font-black px-6"
-            >
-              Simpan Data Produk
+            <Button variant="primary" size="sm" isLoading={isSubmitting} onClick={handleSaveProduct}>
+              Simpan Produk
             </Button>
           </div>
         }
       >
-        <form onSubmit={handleSaveProduct} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form onSubmit={handleSaveProduct} className="space-y-3.5 text-gray-900 dark:text-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Gambar Produk: Upload File atau Cari dari Web */}
+            <div className="sm:col-span-2 p-3 rounded-xl bg-gray-50 dark:bg-slate-950/70 border border-gray-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-gray-700 dark:text-slate-300">
+                  Gambar Produk (Opsional)
+                </span>
+                {formImagePreview && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormImageFile(null);
+                      setFormImagePreview(null);
+                      setFormImageSourceUrl('');
+                      setFormRemoveImage(true);
+                      if (fileInputRef.current) fileInputRef.current.value = '';
+                    }}
+                    className="text-xs text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Hapus Gambar</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="w-16 h-16 rounded-xl bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                  {formImagePreview ? (
+                    <img
+                      src={formImagePreview}
+                      alt="Pratinjau produk"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon className="w-6 h-6 text-gray-400" />
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-[200px] flex flex-wrap gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload File</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => handleSearchWebImages()}
+                  >
+                    <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Cari di Google</span>
+                  </Button>
+                  <p className="w-full text-xs text-gray-500 dark:text-slate-400">
+                    Pilih dari perangkat (JPG/PNG/WEBP maks. 2 MB) atau cari otomatis sesuai nama barang.
+                  </p>
+                </div>
+              </div>
+
+              {isImageSearchOpen && (
+                <div className="pt-2.5 border-t border-gray-200 dark:border-slate-800 space-y-2.5">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={imageSearchQuery}
+                      onChange={(e) => setImageSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleSearchWebImages(imageSearchQuery);
+                        }
+                      }}
+                      placeholder="Kata kunci gambar, misal: Indomie Goreng"
+                      className="flex-1 h-9 px-3 text-xs bg-white dark:bg-slate-900 border border-gray-300 dark:border-slate-700 rounded-lg text-gray-900 dark:text-slate-100 focus:border-emerald-600 focus:outline-none"
+                    />
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={isSearchingImages}
+                      onClick={() => handleSearchWebImages(imageSearchQuery)}
+                    >
+                      {isSearchingImages ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                      <span>Cari</span>
+                    </Button>
+                  </div>
+
+                  {isSearchingImages ? (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                      {Array.from({ length: 8 }).map((_, i) => (
+                        <div key={i} className="aspect-square rounded-lg bg-gray-200 dark:bg-slate-800 animate-pulse" />
+                      ))}
+                    </div>
+                  ) : imageSearchResults.length === 0 ? (
+                    <p className="text-xs text-gray-500 dark:text-slate-400 text-center py-3">
+                      Belum ada hasil gambar. Coba kata kunci yang lebih spesifik.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-1">
+                      {imageSearchResults.map((img, idx) => {
+                        const isPicked = formImageSourceUrl === img.url;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              sound.playClick();
+                              setFormImageSourceUrl(img.url);
+                              setFormImagePreview(img.thumb);
+                              setFormImageFile(null);
+                              setFormRemoveImage(false);
+                              if (fileInputRef.current) fileInputRef.current.value = '';
+                            }}
+                            className={`aspect-square rounded-lg overflow-hidden border-2 transition-all cursor-pointer bg-white dark:bg-slate-900 ${
+                              isPicked
+                                ? 'border-emerald-600 ring-2 ring-emerald-500/30'
+                                : 'border-gray-200 dark:border-slate-700 hover:border-emerald-400'
+                            }`}
+                          >
+                            <img
+                              src={img.thumb}
+                              alt={`Hasil ${idx + 1}`}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             <div className="sm:col-span-2">
-              <Input
-                label="Nama Barang Lengkap:"
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Nama Barang
+              </label>
+              <input
                 type="text"
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}
                 placeholder="Contoh: Minyak Goreng Bimoli 1 Liter"
+                className={inputClass}
                 required
               />
             </div>
 
-            <Input
-              label="Kode SKU Produk:"
-              type="text"
-              value={formSku}
-              onChange={(e) => setFormSku(e.target.value)}
-              placeholder="Contoh: PRD-00123"
-              required
-            />
-
-            <Input
-              label="Kode Barcode (Scan EAN-13 / Code-128):"
-              type="text"
-              value={formBarcode}
-              onChange={(e) => setFormBarcode(e.target.value)}
-              placeholder="Contoh: 8992775211018"
-            />
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Kode SKU
+              </label>
+              <input
+                type="text"
+                value={formSku}
+                onChange={(e) => setFormSku(e.target.value)}
+                placeholder="PRD-00123"
+                className={inputClass}
+                required
+              />
+            </div>
 
             <div>
-              <label className="block text-base font-extrabold text-gray-900 mb-2">
-                Kategori Barang:
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Kode Barcode (Opsional)
+              </label>
+              <input
+                type="text"
+                value={formBarcode}
+                onChange={(e) => setFormBarcode(e.target.value)}
+                placeholder="8992775211018"
+                className={inputClass}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Kategori
               </label>
               <select
                 value={formCategoryId || ''}
                 onChange={(e) => setFormCategoryId(e.target.value ? Number(e.target.value) : null)}
-                className="w-full min-h-[56px] px-4 text-lg font-bold border-2 border-gray-300 rounded-2xl bg-white"
+                className={inputClass}
               >
                 <option value="">Pilih Kategori...</option>
                 {categories.map((c) => (
@@ -547,73 +783,116 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
             </div>
 
             <div>
-              <label className="block text-base font-extrabold text-gray-900 mb-2">
-                Satuan Ukuran:
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Satuan
               </label>
-              <select
-                value={formUnit}
-                onChange={(e) => setFormUnit(e.target.value)}
-                className="w-full min-h-[56px] px-4 text-lg font-bold border-2 border-gray-300 rounded-2xl bg-white"
-              >
-                <option value="Pcs">Pcs / Biji</option>
-                <option value="Bungkus">Bungkus</option>
-                <option value="Botol">Botol</option>
-                <option value="Kg">Kilogram (Kg)</option>
-                <option value="Liter">Liter</option>
-                <option value="Dus">Dus / Karton</option>
-                <option value="Renceng">Renceng</option>
+              <select value={formUnit} onChange={(e) => setFormUnit(e.target.value)} className={inputClass}>
+                {[
+                  { value: 'pcs', label: 'Pcs / Biji' },
+                  { value: 'biji', label: 'Biji' },
+                  { value: 'bungkus', label: 'Bungkus' },
+                  { value: 'pouch', label: 'Pouch' },
+                  { value: 'botol', label: 'Botol' },
+                  { value: 'toples', label: 'Toples' },
+                  { value: 'batang', label: 'Batang' },
+                  { value: 'renceng', label: 'Renceng' },
+                  { value: 'paket', label: 'Paket' },
+                  { value: 'kg', label: 'Kilogram (Kg)' },
+                  { value: 'liter', label: 'Liter' },
+                  { value: 'karung', label: 'Karung' },
+                  { value: 'dus', label: 'Dus / Karton' },
+                ]
+                  .concat(
+                    ['pcs', 'biji', 'bungkus', 'pouch', 'botol', 'toples', 'batang', 'renceng', 'paket', 'kg', 'liter', 'karung', 'dus'].includes(formUnit)
+                      ? []
+                      : [{ value: formUnit, label: formUnit }]
+                  )
+                  .map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
               </select>
             </div>
 
-            <Input
-              label="Harga Modal HPP (Khusus Pemilik):"
-              type="number"
-              value={formCostPrice || ''}
-              onChange={(e) => setFormCostPrice(Math.max(0, parseInt(e.target.value, 10) || 0))}
-              placeholder="0"
-              helperText="Rahasia: Kasir tidak dapat melihat angka modal ini"
-            />
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Harga Modal (HPP)
+              </label>
+              <input
+                type="number"
+                value={formCostPrice || ''}
+                onChange={(e) => setFormCostPrice(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                placeholder="0"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
 
-            <Input
-              label="Harga Jual Eceran:"
-              type="number"
-              value={formSellingPrice || ''}
-              onChange={(e) => setFormSellingPrice(Math.max(0, parseInt(e.target.value, 10) || 0))}
-              placeholder="0"
-              required
-            />
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Harga Jual Eceran
+              </label>
+              <input
+                type="number"
+                value={formSellingPrice || ''}
+                onChange={(e) => setFormSellingPrice(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                placeholder="0"
+                className={`${inputClass} font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums`}
+                required
+              />
+            </div>
 
-            <Input
-              label="Harga Grosir Bertingkat (Opsional):"
-              type="number"
-              value={formWholesalePrice || ''}
-              onChange={(e) => setFormWholesalePrice(Math.max(0, parseInt(e.target.value, 10) || 0))}
-              placeholder="0"
-            />
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Harga Grosir (Opsional)
+              </label>
+              <input
+                type="number"
+                value={formWholesalePrice || ''}
+                onChange={(e) => setFormWholesalePrice(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                placeholder="0"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
 
-            <Input
-              label="Min Pembelian Grosir (Qty):"
-              type="number"
-              value={formWholesaleMinQty || ''}
-              onChange={(e) => setFormWholesaleMinQty(Math.max(0, parseInt(e.target.value, 10) || 0))}
-              placeholder="Contoh: 3 atau 12"
-            />
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Minimal Beli Grosir
+              </label>
+              <input
+                type="number"
+                value={formWholesaleMinQty || ''}
+                onChange={(e) => setFormWholesaleMinQty(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                placeholder="Contoh: 3 atau 12"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
 
-            <Input
-              label="Stok Fisik Tersedia:"
-              type="number"
-              value={formStock || ''}
-              onChange={(e) => setFormStock(Math.max(0, parseInt(e.target.value, 10) || 0))}
-              placeholder="0"
-            />
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Stok Tersedia
+              </label>
+              <input
+                type="number"
+                value={formStock || ''}
+                onChange={(e) => setFormStock(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                placeholder="0"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
 
-            <Input
-              label="Batas Minimal Peringatan Stok:"
-              type="number"
-              value={formMinStockAlert || ''}
-              onChange={(e) => setFormMinStockAlert(Math.max(0, parseInt(e.target.value, 10) || 0))}
-              placeholder="5"
-            />
+            <div>
+              <label className="block text-xs font-medium text-gray-600 dark:text-slate-400 mb-1">
+                Batas Peringatan Stok Menipis
+              </label>
+              <input
+                type="number"
+                value={formMinStockAlert || ''}
+                onChange={(e) => setFormMinStockAlert(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                placeholder="5"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
           </div>
         </form>
       </Modal>
@@ -623,41 +902,32 @@ export const ProductsIndex: React.FC<ProductsIndexProps> = ({
         <Modal
           isOpen={true}
           onClose={() => setBarcodePrintProduct(null)}
-          title="Cetak Label Barcode Rak Toko"
+          title="Cetak Label Harga Rak"
           maxWidth="sm"
           footer={
             <div className="flex justify-between w-full">
-              <Button
-                variant="secondary"
-                size="md"
-                soundFeedback="click"
-                onClick={() => setBarcodePrintProduct(null)}
-              >
+              <Button variant="secondary" size="sm" onClick={() => setBarcodePrintProduct(null)}>
                 Tutup
               </Button>
-              <Button
-                variant="primary"
-                size="md"
-                soundFeedback="click"
-                onClick={() => window.print()}
-                className="font-black"
-              >
-                Cetak (Print)
+              <Button variant="primary" size="sm" onClick={() => window.print()}>
+                <Printer className="w-3.5 h-3.5" />
+                <span>Cetak Label</span>
               </Button>
             </div>
           }
         >
-          <div className="text-center p-6 bg-white border-2 border-gray-300 rounded-2xl space-y-2">
-            <h3 className="text-lg font-black text-gray-900">{barcodePrintProduct.name}</h3>
-            <p className="text-2xl font-black text-emerald-700">{formatRupiah(barcodePrintProduct.selling_price)}</p>
-            {/* Visualisasi Barcode Strip */}
-            <div className="py-4 font-mono font-bold text-sm tracking-widest bg-gray-100 rounded-xl">
+          <div className="text-center p-4 bg-white text-gray-900 border border-gray-300 rounded-xl space-y-2">
+            <h3 className="text-sm font-bold">{barcodePrintProduct.name}</h3>
+            <p className="text-xl font-bold text-emerald-700 tabular-nums">
+              {formatRupiah(barcodePrintProduct.selling_price)}
+            </p>
+            <div className="py-3 font-mono font-bold text-xs tracking-widest bg-gray-100 rounded-lg">
               ||| | || |||| | ||| |||| |
-              <span className="block mt-1 font-mono text-xs text-gray-600">
+              <span className="block mt-0.5 text-xs text-gray-600">
                 {barcodePrintProduct.barcode || barcodePrintProduct.sku}
               </span>
             </div>
-            <p className="text-xs text-gray-500">Ukuran label standar rak warung 40x30mm</p>
+            <p className="text-xs text-gray-500">Label standar rak 40x30mm</p>
           </div>
         </Modal>
       )}

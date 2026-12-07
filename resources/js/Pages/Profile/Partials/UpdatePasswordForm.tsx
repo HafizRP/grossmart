@@ -1,146 +1,86 @@
-import InputError from '@/Components/InputError';
-import InputLabel from '@/Components/InputLabel';
-import PrimaryButton from '@/Components/PrimaryButton';
-import TextInput from '@/Components/TextInput';
-import { Transition } from '@headlessui/react';
+import { Input } from '@/Components/UI/Input';
+import { Button } from '@/Components/UI/Button';
 import { useForm } from '@inertiajs/react';
 import { FormEventHandler, useRef } from 'react';
 
-export default function UpdatePasswordForm({
-    className = '',
-}: {
-    className?: string;
-}) {
-    const passwordInput = useRef<HTMLInputElement>(null);
-    const currentPasswordInput = useRef<HTMLInputElement>(null);
+export default function UpdatePasswordForm({ className = '' }: { className?: string }) {
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const currentPasswordInput = useRef<HTMLInputElement>(null);
 
-    const {
-        data,
-        setData,
-        errors,
-        put,
-        reset,
-        processing,
-        recentlySuccessful,
-    } = useForm({
-        current_password: '',
-        password: '',
-        password_confirmation: '',
+  const { data, setData, errors, put, reset, processing, recentlySuccessful } = useForm({
+    current_password: '',
+    password: '',
+    password_confirmation: '',
+  });
+
+  const updatePassword: FormEventHandler = (e) => {
+    e.preventDefault();
+    put(route('password.update'), {
+      preserveScroll: true,
+      onSuccess: () => reset(),
+      onError: (errs) => {
+        if (errs.password) {
+          reset('password', 'password_confirmation');
+          passwordInput.current?.focus();
+        }
+        if (errs.current_password) {
+          reset('current_password');
+          currentPasswordInput.current?.focus();
+        }
+      },
     });
+  };
 
-    const updatePassword: FormEventHandler = (e) => {
-        e.preventDefault();
+  return (
+    <section className={className}>
+      <header className="mb-4">
+        <h2 className="text-base font-semibold text-gray-900 dark:text-slate-100">
+          Ganti Kata Sandi
+        </h2>
+        <p className="text-sm text-gray-500 dark:text-slate-400">
+          Gunakan kata sandi yang kuat agar akun tetap aman.
+        </p>
+      </header>
 
-        put(route('password.update'), {
-            preserveScroll: true,
-            onSuccess: () => reset(),
-            onError: (errors) => {
-                if (errors.password) {
-                    reset('password', 'password_confirmation');
-                    passwordInput.current?.focus();
-                }
+      <form onSubmit={updatePassword} className="space-y-3">
+        <Input
+          ref={currentPasswordInput}
+          label="Kata Sandi Saat Ini"
+          type="password"
+          value={data.current_password}
+          onChange={(e) => setData('current_password', e.target.value)}
+          autoComplete="current-password"
+          error={errors.current_password}
+        />
 
-                if (errors.current_password) {
-                    reset('current_password');
-                    currentPasswordInput.current?.focus();
-                }
-            },
-        });
-    };
+        <Input
+          ref={passwordInput}
+          label="Kata Sandi Baru"
+          type="password"
+          value={data.password}
+          onChange={(e) => setData('password', e.target.value)}
+          autoComplete="new-password"
+          error={errors.password}
+        />
 
-    return (
-        <section className={className}>
-            <header>
-                <h2 className="text-lg font-medium text-gray-900">
-                    Update Password
-                </h2>
+        <Input
+          label="Konfirmasi Kata Sandi Baru"
+          type="password"
+          value={data.password_confirmation}
+          onChange={(e) => setData('password_confirmation', e.target.value)}
+          autoComplete="new-password"
+          error={errors.password_confirmation}
+        />
 
-                <p className="mt-1 text-sm text-gray-600">
-                    Ensure your account is using a long, random password to stay
-                    secure.
-                </p>
-            </header>
-
-            <form onSubmit={updatePassword} className="mt-6 space-y-6">
-                <div>
-                    <InputLabel
-                        htmlFor="current_password"
-                        value="Current Password"
-                    />
-
-                    <TextInput
-                        id="current_password"
-                        ref={currentPasswordInput}
-                        value={data.current_password}
-                        onChange={(e) =>
-                            setData('current_password', e.target.value)
-                        }
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="current-password"
-                    />
-
-                    <InputError
-                        message={errors.current_password}
-                        className="mt-2"
-                    />
-                </div>
-
-                <div>
-                    <InputLabel htmlFor="password" value="New Password" />
-
-                    <TextInput
-                        id="password"
-                        ref={passwordInput}
-                        value={data.password}
-                        onChange={(e) => setData('password', e.target.value)}
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="new-password"
-                    />
-
-                    <InputError message={errors.password} className="mt-2" />
-                </div>
-
-                <div>
-                    <InputLabel
-                        htmlFor="password_confirmation"
-                        value="Confirm Password"
-                    />
-
-                    <TextInput
-                        id="password_confirmation"
-                        value={data.password_confirmation}
-                        onChange={(e) =>
-                            setData('password_confirmation', e.target.value)
-                        }
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="new-password"
-                    />
-
-                    <InputError
-                        message={errors.password_confirmation}
-                        className="mt-2"
-                    />
-                </div>
-
-                <div className="flex items-center gap-4">
-                    <PrimaryButton disabled={processing}>Save</PrimaryButton>
-
-                    <Transition
-                        show={recentlySuccessful}
-                        enter="transition ease-in-out"
-                        enterFrom="opacity-0"
-                        leave="transition ease-in-out"
-                        leaveTo="opacity-0"
-                    >
-                        <p className="text-sm text-gray-600">
-                            Saved.
-                        </p>
-                    </Transition>
-                </div>
-            </form>
-        </section>
-    );
+        <div className="flex items-center gap-3 pt-1">
+          <Button type="submit" isLoading={processing}>
+            Simpan Kata Sandi
+          </Button>
+          {recentlySuccessful && (
+            <span className="text-sm text-emerald-600 dark:text-emerald-400">Tersimpan.</span>
+          )}
+        </div>
+      </form>
+    </section>
+  );
 }
