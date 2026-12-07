@@ -56,14 +56,14 @@ jobs:
       - name: Code Style Check (Pint PSR-12)
         run: ./vendor/bin/pint --test
 
-      - name: Run Backend Tests (PHPUnit)
-        run: php artisan test
-
       - name: Install NPM Dependencies
         run: npm ci
 
       - name: Build Frontend & Typecheck (TypeScript & Vite)
         run: npm run build
+
+      - name: Run Backend Tests (PHPUnit)
+        run: php artisan test
 
   docker-build:
     name: Build Docker Image
